@@ -1,0 +1,150 @@
+-- AutoArena alerts: the stealth card, the ambush card, the drinking alert, the
+-- callouts to your team, and the enemy pets (with the owners their totems and
+-- pets lead to).
+local _, A = ...
+local db = A.db
+local R = A.Roster
+local AL, P = {}, {}
+A.Alerts, A.Pets = AL, P
+
+-- The warning card: icon, title, the enemy and how far; a click targets him. In an
+-- arena every way of hiding matters, at any distance. The gap between two cards is
+-- per enemy: two rogues hiding together are two cards, and a Sap is never held
+-- back by a stealth card. One stealth heard as a cast, an aura and a combat event
+-- warns once.
+local card = A.Card("AutoArena_AlertCard", -180)
+local warnedAt = {}
+local function Quiet(key)
+    local now = GetTime()
+    if warnedAt[key] and now - warnedAt[key] < 3 then return true end
+    warnedAt[key] = now
+end
+local STEALTH_ICON = { STEALTH = "Ability_Stealth", VANISH = "Ability_Vanish", PROWL = "Ability_Ambush",
+    MELD = "Ability_Ambush", ["INVIS POT"] = "INV_Potion_25", CLOAK = "INV_Misc_Cape_18" }
+local function Colored(name, class)
+    local cc = class and RAID_CLASS_COLORS[class]
+    return (cc and string.format("|cff%02x%02x%02x", cc.r * 255, cc.g * 255, cc.b * 255) or "") .. A.StripRealm(name) .. "|r"
+end
+function AL.Stealth(e, label)
+    if Quiet(e.guid or e.name) then return end
+    local yards = e.guid and A.Yards(e.guid)
+    card:Warn("|cffff4040" .. label .. "|r", Colored(e.name, e.class)
+        .. " is stealthed " .. (yards and math.floor(yards + 0.5) .. " yd away" or "nearby"),
+        "Interface\\Icons\\" .. (STEALTH_ICON[label] or "Ability_Stealth"),
+        e.name, e.guid, A.StripRealm(e.name) .. " is stealthed near me")
+    if db.sounds then PlaySound("RaidWarning") end
+end
+-- A hidden enemy's spell on you or your group (a Sap, an opener).
+function AL.Ambush(e, spell, target)
+    if Quiet((e.guid or e.name) .. "!") then return end
+    local spellName, _, icon = GetSpellInfo(spell)
+    spellName = spellName or "Ambush"
+    card:Warn("|cffff4040" .. spellName .. "|r", Colored(e.name, e.class) .. " on " .. A.StripRealm(target),
+        icon, e.name, e.guid, A.StripRealm(e.name) .. ": " .. spellName .. " on " .. A.StripRealm(target))
+    if db.sounds then PlaySound("RaidWarning") end
+end
+
+-- A drink in sight, once per enemy each 10 s. Everyone drinks behind the gates:
+-- the alert waits until he can be attacked. UNVERIFIED: that the other team is
+-- not attackable before the start.
+function AL.Aura(e, aura)
+    if not (aura.name and string.find(aura.name, "Drink", 1, true)) then return end
+    if not UnitCanAttack("player", e.guid) then return end
+    if e.drankAt and GetTime() - e.drankAt < 10 then return end
+    e.drankAt = GetTime()
+    UIErrorsFrame:AddMessage(A.StripRealm(e.name) .. " is drinking", 0.4, 0.75, 1)
+    if db.sounds then PlaySound("RaidWarning") end
+end
+-- Callouts: 25% once until back over 50%, death once.
+function AL.Health(e)
+    if not db.callouts then return end
+    local channel = GetNumRaidMembers() > 0 and "RAID" or GetNumPartyMembers() > 0 and "PARTY"
+    if not channel then return end
+    if e.dead then
+        if not e.saidDead then e.saidDead = true; SendChatMessage(A.StripRealm(e.name) .. " is dead", channel) end
+    elseif e.hp <= 0.25 and not e.saidLow then
+        e.saidLow = true
+        SendChatMessage(A.StripRealm(e.name) .. " is at 25%", channel)
+    elseif e.hp > 0.5 then
+        e.saidLow = nil
+    end
+end
+A.OnZone(function(fresh) if fresh then table.wipe(warnedAt) end end)
+
+-- Enemy pets: one per owner, followed by GUID; dim out of view; click to target.
+local pets, order, pending = {}, {}, {}
+local list = CreateFrame("Frame", "AutoArena_Pets", UIParent)
+list:SetPoint("TOPLEFT", AutoArena_Frame, "BOTTOMLEFT", 0, -10)
+list:SetWidth(150)
+list:SetHeight(1)
+list:Hide()
+local watch = CreateFrame("Frame")
+local rows, guids = {}, {}
+local function Draw()
+    for i = #order, 1, -1 do order[i] = nil end
+    for i = #guids, 1, -1 do guids[i] = nil end
+    for _, p in pairs(pets) do order[#order + 1] = p; guids[#guids + 1] = p.guid end
+    for i = 1, math.max(#order, #rows) do
+        local p, r = order[i], rows[i]
+        if p and not r then
+            r = CreateFrame("Button", nil, list)
+            A.UnitButton(r)
+            r:SetWidth(150)
+            r:SetHeight(16)
+            r:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -(i - 1) * 18)
+            r.health = CreateFrame("StatusBar", nil, r)
+            r.health:SetStatusBarTexture(A.GLOSS)
+            r.health:SetAllPoints(r)
+            r.health:SetMinMaxValues(0, 1)
+            r.health:SetStatusBarColor(0.55, 0.4, 0.25)
+            r.text = A.Text(r.health, 11)
+            r.text:SetPoint("LEFT", r, "LEFT", 4, 0)
+            rows[i] = r
+        end
+        if p then
+            local max = UnitHealthMax(p.guid)
+            r.health:SetValue(max and max > 0 and UnitHealth(p.guid) / max or 1)
+            r.text:SetText((UnitName(p.guid) or p.name) .. "  |cffaaaaaa" .. A.StripRealm(UnitName(p.owner) or "?") .. "|r")
+            r:SetAlpha(UnitIsVisible(p.guid) and 1 or 0.45)
+            A.Bind(r, p.guid)
+            r:Show()
+        elseif r then
+            A.Bind(r, nil)
+            r:Hide()
+        end
+    end
+    list:SetHeight(math.max(1, #order * 18))
+    list:SetShown(#order > 0)
+    for _, ev in ipairs({ "UNIT_HEALTH", "UNIT_VISIBILITY_CHANGED", "UNIT_NAME_UPDATE" }) do
+        if #guids > 0 then watch:RegisterGUIDEvent(ev, unpack(guids)) else watch:UnregisterGUIDEvent(ev) end
+    end
+end
+watch:SetScript("OnEvent", Draw)
+-- An owner the client does not have as a unit yet (his totem or pet is in view,
+-- he is not): his GUID waits, and the sweep looks again.
+local function Owner(owner)
+    if UnitExists(owner) then R.Sight(owner) else pending[owner] = true end
+end
+-- A pet or totem seen (plate, target, mouseover, an aura it cast): a totem names its
+-- shaman (### UnitOwnerGUID: "pet/guardian/totem"), a pet gets a row; either way
+-- its owner joins the roster.
+function P.Sight(unit)
+    if not UnitIsMinion(unit) then return end
+    local owner, guid = UnitOwnerGUID(unit), UnitGUID(unit)
+    if not owner or A.Ours(owner) then return end
+    if UnitCreatureType(unit) == "Totem" then return Owner(owner) end
+    if not guid or (pets[owner] and pets[owner].guid == guid) then return end
+    pets[owner] = { guid = guid, owner = owner, name = UnitName(unit) }
+    Owner(owner)
+    Draw()
+end
+function P.Resolve()
+    for owner in pairs(pending) do
+        if UnitExists(owner) then pending[owner] = nil; R.Sight(owner) end
+    end
+end
+function P.Reset()
+    table.wipe(pets)
+    table.wipe(pending)
+    Draw()
+end

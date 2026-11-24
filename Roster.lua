@@ -1,0 +1,306 @@
+-- AutoArena roster: who is on the other team, found from the moment you enter.
+-- The client gives no arenaN units (the server sends your own team only,
+-- 2026-11-04), so every way it hears of an enemy is used, best first:
+--   1. WHO: the arena scoreboard (GetBattlefieldScore lists both teams; the stock
+--      window colours them by the server's TW_ARENA team data, WorldStateFrame.lua:325,
+--      Turtle_ArenaUI.lua:276). Everyone not of your group is an enemy there.
+--   2. WHICH UNIT: his token by name, the nameplates already up, a player a combat or
+--      aura event names, the owner of a totem or pet, your team's targets, then
+--      UnitXP's enemy cycle. Each step is written to the match log (db.arenaLog).
+-- Everything is UNVERIFIED before the gates: the log of a played match settles it.
+local _, A = ...
+local db = A.db
+local R = {}
+A.Roster = R
+
+local roster, byName, byGUID, classes = {}, {}, {}, {}
+R.list, R.byGUID = roster, byGUID
+-- Arena names can carry a realm ("Duskfang-NZ", OctoArenaFrames' notes): one key, lower case, no suffix.
+local function Key(name) return string.lower(A.StripRealm(name)) end
+R.Key = Key
+
+local guids, regTimer = {}, nil
+local function Register()
+    regTimer = nil
+    for i = #guids, 1, -1 do guids[i] = nil end
+    for _, e in ipairs(roster) do
+        if e.guid then guids[#guids + 1] = e.guid end
+    end
+    A.Tracking.Follow(guids)
+end
+local function Reregister()
+    if not regTimer then regTimer = C_Timer.NewTimer(0, Register) end
+end
+
+local function Add(name)
+    A.Log("named", name)
+    local e = { name = name, hp = 1, class = classes[Key(name)] }
+    roster[#roster + 1] = e
+    byName[Key(name)] = e
+    A.Frames.Dirty()
+    return e
+end
+local function Learn(e, guid)
+    if e.guid then byGUID[e.guid] = nil end
+    e.guid, byGUID[guid] = guid, e
+    A.Log("id", e.name .. " attackable " .. (UnitCanAttack("player", guid) and "yes" or "no"))
+    A.Tracking.Learned(e)
+    Reregister()
+    A.Frames.Dirty()
+end
+
+-- A unit seen through a token or GUID: every player not of your group is an
+-- enemy in an arena, attackable or not (behind the gates the other team is not
+-- hostile yet, 2026-11-24). Totems and pets lead to their owner.
+local Sight
+Sight = function(unit)
+    if not UnitExists(unit) then return end
+    if not UnitIsPlayer(unit) then return A.Pets.Sight(unit) end
+    local name = UnitName(unit)
+    if not name or name == UNKNOWNOBJECT or A.InGroup(name) or Key(name) == Key(UnitName("player")) then return end
+    local e = byName[Key(name)] or Add(name)
+    e.class = e.class or select(2, UnitClass(unit))
+    e.race = e.race or select(2, UnitRace(unit))
+    local guid = UnitGUID(unit)
+    if guid and e.guid ~= guid then Learn(e, guid) end
+end
+R.Sight = Sight
+
+-- 1. The scoreboard ---------------------------------------------------------------
+-- The window's tabs filter the list by faction (WorldStateFrame.lua:650): every row is asked for.
+function R.AskScores()
+    SetBattlefieldScoreFaction(nil)
+    RequestBattlefieldScoreData()
+end
+local function ReadScores()
+    if R.preview then return end
+    local me = Key(UnitName("player"))
+    A.Log("scores", GetNumBattlefieldScores() .. " rows")
+    for i = 1, GetNumBattlefieldScores() do
+        local name, _, _, _, _, _, _, race, class = GetBattlefieldScore(i)
+        if name and name ~= "" then
+            -- The class is an English name (KP-39; WorldStateFrame.lua:477).
+            classes[Key(name)] = class and string.upper(class) or nil
+            if Key(name) ~= me and not A.InGroup(name) then
+                local e = byName[Key(name)] or Add(name)
+                e.class, e.race = classes[Key(name)], e.race or race
+                -- In view already: his GUID, so the row follows him.
+                if not e.guid then
+                    local unit = A.Token(name)
+                    if unit and UnitIsPlayer(unit) then Sight(unit) end
+                end
+            end
+        end
+    end
+    A.Frames.Dirty()
+end
+-- The server's own list: "S2C_SCOREBOARD;winner;count;name|team|x:name|team|x"
+-- (Turtle_ArenaUI.lua:276; delimiters ";" ":" "|"). Your row gives your team, any
+-- other team's row is an enemy. UNVERIFIED: that it answers before the gates.
+local function Scoreboard(msg)
+    local list = msg and string.match(msg, "^S2C_SCOREBOARD;[^;]*;[^;]*;(.*)$")
+    if not list then return end
+    A.Log("server", msg)
+    local me, mine = Key(UnitName("player"), nil), nil
+    for item in string.gmatch(list, "[^:]+") do
+        local name, team = string.match(item, "^([^|]+)|([^|]*)")
+        if name and Key(name) == me then mine = team end
+    end
+    if not mine then return end
+    for item in string.gmatch(list, "[^:]+") do
+        local name, team = string.match(item, "^([^|]+)|([^|]*)")
+        if name and team ~= mine and not A.InGroup(name) and not byName[Key(name)] then Add(name) end
+    end
+end
+
+-- 2. Which unit ------------------------------------------------------------------
+-- Every player a combat or aura event names (NamPower EVENTS.md): looked at once.
+-- A dead one is looked at again alive.
+local known = {}
+local function Named(guid)
+    if not guid or known[guid] or not string.find(guid, "^0x00000000") then return end
+    if byGUID[guid] then known[guid] = true; return end
+    if not (UnitExists(guid) and UnitIsPlayer(guid)) or UnitIsDeadOrGhost(guid) then return end
+    if not A.Ours(guid) then Sight(guid) end
+    known[guid] = true
+end
+-- A caster that is no player: a totem pulsing its buff, a pet. Only a caster that is
+-- a unit now counts: a buff a pet carried in from outside names nobody here.
+local function Creature(guid)
+    if not guid or known[guid] or string.find(guid, "^0x00000000") or not UnitExists(guid) then return end
+    known[guid] = true
+    A.Pets.Sight(guid)
+end
+-- The nameplates already up (### C_NamePlate.GetNamePlateGUIDs), whoever draws them.
+local function Plates()
+    for _, guid in ipairs(C_NamePlate.GetNamePlateGUIDs()) do
+        Named(guid)
+        Creature(guid)
+    end
+end
+-- Slots with no GUID yet: a name from the scoreboard waits until the client has
+-- him (his token by name), a slot nobody has filled waits for a sighting.
+function R.Missing()
+    local n = 0
+    for _, e in ipairs(roster) do
+        if not e.guid then n = n + 1 end
+    end
+    return n + math.max(0, A.TeamSize() - #roster)
+end
+local function Resolve()
+    for _, e in ipairs(roster) do
+        if not e.guid then
+            local unit = A.Token(e.name)
+            if unit and UnitIsPlayer(unit) then Sight(unit) end
+        end
+    end
+    A.Pets.Resolve()
+end
+
+-- GAP: the client gets no arenaN units; a DLL should give the opponents. UnitXP's
+-- enemy cycle (dllmain.cpp:170) moves your target, so it runs only while you have
+-- none and a slot of the team has no GUID; after 20 s every third second.
+local sweep, ticks = nil, 0
+local function Sweep()
+    if not A.zone.arena or R.Missing() == 0 then
+        if sweep then sweep:Cancel(); sweep = nil end
+        return
+    end
+    ticks = ticks + 1
+    if ticks % 5 == 1 and #roster < A.TeamSize() then
+        RequestArenaScoreInfo()
+        R.AskScores()
+    end
+    Plates()
+    Resolve()
+    if ticks > 20 and ticks % 3 ~= 0 then return end
+    if UnitExists("target") then return end
+    for _ = 1, 10 do
+        if not UnitXP("target", "nextEnemyInCycle") then break end
+        Sight("target")
+    end
+    ClearTarget()
+end
+
+local combat = CreateFrame("Frame")
+-- AURA_CAST_ON_OTHER names the caster of every aura (a registered event is enabled,
+-- NamPower 4.5+); SPELL_GO_OTHER is gated by this CVar (default 0).
+local COMBAT = { "SPELL_GO_OTHER", "BUFF_ADDED_OTHER", "DEBUFF_ADDED_OTHER", "SPELL_DAMAGE_EVENT_OTHER",
+    "CHAT_MSG_ADDON", "AURA_CAST_ON_OTHER" }
+combat:SetScript("OnEvent", function(_, event, a1, a2, a3, a4, _, _, a7)
+    if event == "AURA_CAST_ON_OTHER" then
+        Named(a2)
+        Named(a3)
+        Creature(a2)
+        A.Tracking.Hid(a2, a1)
+    elseif event == "SPELL_GO_OTHER" then
+        Named(a3)
+        Named(a4)
+        Creature(a3)
+        A.Tracking.Hid(a3, a2)
+        -- A hidden enemy's spell on one of you: where he is, and a card.
+        -- UNVERIFIED: that the server sends a stealthed caster's spell to its target.
+        local e = byGUID[a3]
+        if e and (e.stealth or not e.visible) and a4 and A.Ours(a4) then
+            A.Tracking.Spotted(e, a4)
+            A.Alerts.Ambush(e, a2, UnitName(a4) or "?")
+        end
+    elseif event == "SPELL_DAMAGE_EVENT_OTHER" then
+        Named(a1)
+        Named(a2)
+    elseif event == "CHAT_MSG_ADDON" then
+        if a1 == "TW_ARENA" then Scoreboard(a2) end
+    else
+        Named(a1)
+        -- A stealth aura newly on him (state 0, EVENTS.md buff events).
+        if event == "BUFF_ADDED_OTHER" and a7 == 0 then A.Tracking.Hid(a1, a3) end
+    end
+end)
+
+-- Your team's targets and your own: a token seen is looked at.
+local units = CreateFrame("Frame")
+local GROUP, TARGET = {}, {}
+for i = 1, 4 do GROUP[#GROUP + 1] = "party" .. i end
+for i = 1, 40 do GROUP[#GROUP + 1] = "raid" .. i end
+for _, u in ipairs(GROUP) do TARGET[u] = u .. "target" end
+R.GROUP, R.TARGET = GROUP, TARGET
+units:SetScript("OnEvent", function(_, event, a1)
+    if event == "UPDATE_BATTLEFIELD_SCORE" then
+        ReadScores()
+    elseif event == "NAME_PLATE_UNIT_ADDED" then
+        Sight(a1)
+    elseif event == "PLAYER_TARGET_CHANGED" then
+        Sight("target")
+        A.Tracking.Selection()
+    elseif event == "PLAYER_FOCUS_CHANGED" then
+        Sight("focus")
+        A.Tracking.Selection()
+    elseif event == "UPDATE_MOUSEOVER_UNIT" then
+        Sight("mouseover")
+    elseif event == "UNIT_TARGET" then
+        Sight(TARGET[a1] or a1)
+        A.Tracking.Recount()
+    elseif event == "RAID_TARGET_UPDATE" then
+        A.Tracking.Marks()
+    elseif event == "PLAYER_IN_COMBAT_CHANGED" then
+        A.Frames.Lock(a1)
+    end
+end)
+local TOKENS = { "UPDATE_BATTLEFIELD_SCORE", "NAME_PLATE_UNIT_ADDED", "PLAYER_TARGET_CHANGED", "PLAYER_FOCUS_CHANGED",
+    "UPDATE_MOUSEOVER_UNIT", "RAID_TARGET_UPDATE", "PLAYER_IN_COMBAT_CHANGED" }
+
+-- A match begins and ends at a loading screen.
+local function Reset()
+    for i = #roster, 1, -1 do roster[i] = nil end
+    for _, t in ipairs({ byName, byGUID, classes, known }) do table.wipe(t) end
+    A.Tracking.Reset()
+    A.Pets.Reset()
+end
+-- Set up for the zone, again whenever it is read anew and changed; the roster is
+-- reset at a loading screen only.
+local setFor
+A.OnZone(function(fresh)
+    local on = A.zone.arena
+    if fresh then Reset() elseif on == setFor then return end
+    if on and (fresh or setFor ~= on) then A.MatchStart() elseif not on then A.MatchEnd() end
+    setFor = on
+    if sweep then sweep:Cancel(); sweep = nil end
+    ticks = 0
+    for _, ev in ipairs(TOKENS) do
+        if on then units:RegisterEvent(ev) else units:UnregisterEvent(ev) end
+    end
+    for _, ev in ipairs(COMBAT) do
+        if on then combat:RegisterEvent(ev) else combat:UnregisterEvent(ev) end
+    end
+    if on then
+        units:RegisterUnitEvent("UNIT_TARGET", unpack(GROUP))
+        if GetCVar("NP_EnableSpellGoEvents") ~= "1" then SetCVar("NP_EnableSpellGoEvents", "1") end
+        R.AskScores()
+        RequestArenaScoreInfo()
+        sweep = C_Timer.NewTicker(1, Sweep)
+    else
+        units:UnregisterEvent("UNIT_TARGET")
+    end
+    Register()
+    A.Tracking.InView()
+    A.Frames.Dirty()
+end)
+
+-- The preview: made-up enemies, to drag the frame into place.
+local SAMPLES = { { "Brightblade", "WARRIOR", nil, "Human" }, { "Morwenna", "PRIEST", nil, "Undead" },
+    { "Thandril-NZ", "ROGUE", "STEALTH", "NightElf" }, { "Ashka", "MAGE", nil, "Gnome" }, { "Durnhal", "PALADIN", nil, "Dwarf" } }
+function R.Preview(on)
+    R.preview = on
+    Reset()
+    if on then
+        for i = 1, A.TeamSize() > 1 and math.min(A.TeamSize(), 5) or 3 do
+            local s = SAMPLES[i]
+            local e = Add(s[1])
+            e.class, e.stealth, e.race, e.sample, e.hp = s[2], s[3], s[4], true, 1 - (i % 4) * 0.2
+            e.stealthSpell = s[3] and 1787 or nil
+            e.dead, e.count, e.visible = i == 4 or nil, i == 2 and 3 or nil, true
+            e.yards = 14 + i * 13
+        end
+    end
+    A.Frames.Dirty()
+end

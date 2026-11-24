@@ -1,0 +1,14 @@
+## Interface: 11200
+## Title: |cffff9e38AutoArena|r |cffffd6a8[Fostercare5988]|r
+## Notes: Arena enemy frames: finds the other team before the gates open, tracks health, casts, cooldowns and stealth
+## Author: Fostercare5988
+## X-Maintainer: Fostercare5988
+## Version: 1.0.0
+## SavedVariables: AutoArenaDB
+## LoadSavedVariablesFirst: 1
+Core.lua
+Roster.lua
+Tracking.lua
+Frames.lua
+Alerts.lua
+Pages.lua

@@ -1,0 +1,37 @@
+# AutoArena
+
+The other team in an arena, found before the gates open and followed all match,
+for OctoWoW (WoW 1.12.1). It was the arena part of AutoBG and has its own addon now.
+
+## What it does
+
+- **Finds the other team early.** From the loading screen: the arena scoreboard
+  (names, class, race), the server's team list, nameplates already up, every combat
+  and aura event that names a player, totems and pets that lead to their owner, your
+  team's targets, then UnitXP's enemy cycle. A slot shows "?" until its enemy is found.
+- **One row per enemy**, in the order found, so a row never moves under a click:
+  class-coloured health, mana/rage/energy, cast bar (orange cast, blue channel, grey
+  uninterruptible), PvP trinket and racial with their cooldowns, raid icon, gold
+  border on your target and blue on your focus, how many of your group target him,
+  distance with line of sight. Left click targets, right click focuses.
+- **Stealth tracker.** A Stealth, Vanish or Prowl, heard as a cast, an aura or a
+  combat event, shows on the row (the spell's icon, how long ago, how far his last
+  spot is) and raises a card with a sound: one card per enemy, a click targets him.
+  A hidden enemy's spell on one of you (a Sap, an opener) raises its own card.
+- **Out of view:** an enemy you cannot see keeps his last health and how long ago.
+- **Enemy pets** in a list of their own; an alert when an enemy drinks (once he
+  can be attacked); optional callouts to your team at 25% and at death.
+- **A match log** (`AutoArenaDB.arenaLog` in the saved file) records what each
+  source answered and when, for the last 8 matches.
+
+## DLLs it calls
+
+ClassicAPI (GUID events, unit tokens by name, auras, settings window), NamPower
+(`SPELL_GO_OTHER`, `BUFF_ADDED_OTHER`, `AURA_CAST_ON_OTHER` and the others),
+UnitXP (the enemy cycle, line of sight).
+
+## Install
+
+Unzip the release into `Interface\AddOns` so that
+`Interface\AddOns\AutoArena\AutoArena.toc` exists, and restart the game.
+`/aa` opens the settings (also under AddOn Options); *Preview* shows the frame to drag.
