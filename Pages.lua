@@ -66,6 +66,7 @@ SettingsRegistrar:AddRegistrant(function()
 end)
 
 SLASH_AUTOARENA1 = "/aa"
-SlashCmdList.AUTOARENA = function()
+SlashCmdList.AUTOARENA = function(msg)
+    if string.lower(msg or "") == "sap" then return A.Alerts.SapCard() end
     if category then Settings.OpenToCategory(category:GetID()) end
 end

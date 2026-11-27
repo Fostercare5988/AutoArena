@@ -50,6 +50,12 @@ local function Hold(e)
 end
 -- The switch changed: the card on screen follows it.
 function AL.SapClick() if onCard then Hold(onCard) end end
+-- /aa sap: Sap on the enemy on the stealth card, your target kept (the player,
+-- 2026-11-27: "that very thing on a Keybind"). With "/abg sap" one macro serves
+-- arenas, battlegrounds and the open world; quiet with no card, as the other line may have one.
+function AL.SapCard()
+    if onCard and onCard.guid then C_Spell.CastAtUnit("Sap", onCard.guid) end
+end
 card.after = function() if not onCard then Hold(seen[#seen]) end end
 -- Called on every change of an enemy's stealth, view or death (Tracking.lua's Draw).
 function AL.Detect(e)
