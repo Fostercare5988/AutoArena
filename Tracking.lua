@@ -36,7 +36,8 @@ for _, r in ipairs(A.RACIALS) do T.RACIAL_KEY[r[3]] = r[1] end
 T.LABEL = { STEALTH = "|cffc7b5ffSTEALTH|r", PROWL = "|cffd2c2ffPROWL|r", VANISH = "|cffd2c2ffVANISH|r",
     MELD = "|cffc7b5ffMELD|r", ["INVIS POT"] = "|cff00ffffINVIS POT|r", CLOAK = "|cff00ffffCLOAK|r" }
 
-local function Draw(e) A.Frames.DrawRow(e) end
+-- Every change of his stealth, view or death is drawn: the stealth card's look.
+local function Draw(e) A.Alerts.Detect(e); A.Frames.DrawRow(e) end
 
 -- Where an enemy who can hide was last in view (### UnitPosition(unit), the
 -- C_PlayerInfo one: SuperWoW's global has another shape). Kept a minute.
@@ -124,8 +125,6 @@ local function Stealth(e, label, id, seconds, spell)
     end
     if e.visible and e.guid then Spot(e, e.guid) end
     Draw(e)
-    -- In an arena a stealth out of view warns too: it is the only word of him.
-    A.Alerts.Stealth(e, label)
 end
 -- The combat events' word that a known enemy hid (Roster.lua), in view or not.
 function T.Hid(guid, spell)

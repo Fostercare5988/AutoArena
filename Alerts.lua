@@ -7,11 +7,14 @@ local R = A.Roster
 local AL, P = {}, {}
 A.Alerts, A.Pets = AL, P
 
--- The warning card: icon, title, the enemy and how far; a click targets him. In an
--- arena every way of hiding matters, at any distance. The gap between two cards is
--- per enemy: two rogues hiding together are two cards, and a Sap is never held
--- back by a stealth card. One stealth heard as a cast, an aura and a combat event
--- warns once.
+-- The warning card: icon, title, the enemy and how far; a click targets him. The
+-- stealth card pops when you detect a hidden enemy yourself: the game shows you
+-- a stealthed, prowling, invisible or melded enemy, so you can target and Sap
+-- him (the player, 2026-11-27: "it must only pop when we actually detect an enemy
+-- ourselves. That is the whole point. Also if we detect an enemy behind a wall").
+-- Any distance, any wall: detection decides; AutoBG's card follows the same rule.
+-- One card per detection and per enemy: two rogues detected together are two
+-- cards. The ambush card keeps a 3 s gap per enemy, so a Sap is never held back.
 local card = A.Card("AutoArena_AlertCard", -180)
 local warnedAt = {}
 local function Quiet(key)
@@ -25,14 +28,33 @@ local function Colored(name, class)
     local cc = class and RAID_CLASS_COLORS[class]
     return (cc and string.format("|cff%02x%02x%02x", cc.r * 255, cc.g * 255, cc.b * 255) or "") .. A.StripRealm(name) .. "|r"
 end
-function AL.Stealth(e, label)
-    if Quiet(e.guid or e.name) then return end
+local function Warn(e, label)
     local yards = e.guid and A.Yards(e.guid)
     card:Warn("|cffff4040" .. label .. "|r", Colored(e.name, e.class)
         .. " is stealthed " .. (yards and math.floor(yards + 0.5) .. " yd away" or "nearby"),
         "Interface\\Icons\\" .. (STEALTH_ICON[label] or "Ability_Stealth"),
         e.name, e.guid, A.StripRealm(e.name) .. " is stealthed near me")
     if db.sounds then PlaySound("RaidWarning") end
+end
+-- GAP: no event says you detect a hidden unit; a DLL should give one
+-- (UNIT_STEALTH_DETECTED). A hider still in your view a moment after he hid is
+-- one you detect: the server takes one you cannot detect out of your view.
+-- UNVERIFIED: that OctoWoW does so within a second. Called on every change of
+-- an enemy's stealth, view or death (Tracking.lua's Draw).
+local CONFIRM = 1
+function AL.Detect(e)
+    if e.sample or not (e.stealth and e.visible and not e.dead) then e.detected, e.detectAt = nil, nil; return end
+    if e.detected or e.detectAt then return end
+    local at = GetTime()
+    e.detectAt = at
+    C_Timer.NewTimer(CONFIRM, function()
+        if e.detectAt ~= at then return end
+        e.detectAt = nil
+        if e.stealth and e.visible and not e.dead then
+            e.detected = true
+            Warn(e, e.stealth)
+        end
+    end)
 end
 -- A hidden enemy's spell on you or your group (a Sap, an opener).
 function AL.Ambush(e, spell, target)
