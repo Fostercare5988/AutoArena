@@ -8,13 +8,14 @@ local AL, P = {}, {}
 A.Alerts, A.Pets = AL, P
 
 -- The warning card: icon, title, the enemy and how far; a click targets him. The
--- stealth card pops when you detect a hidden enemy yourself: the game shows you
--- a stealthed, prowling, invisible or melded enemy, so you can target and Sap
--- him (the player, 2026-11-27: "it must only pop when we actually detect an enemy
--- ourselves. That is the whole point. Also if we detect an enemy behind a wall").
--- Any distance, any wall: detection decides; AutoBG's card follows the same rule.
--- One card per detection and per enemy: two rogues detected together are two
--- cards. The ambush card keeps a 3 s gap per enemy, so a Sap is never held back.
+-- stealth card stands while you see a hidden enemy and goes when you no longer do
+-- (the player, 2026-11-27: "often I play with no sound or my attention is
+-- elsewhere... make the popup go away if we cant see the enemy, and make it
+-- appear WHENEVER we see them"). Seeing is the game showing him to you: any
+-- distance, any wall; AutoBG's card follows the same rule. With several, the
+-- newest seen is on the card and the next takes his place when he goes. The
+-- ambush card shows for 4.5 s over it, with a 3 s gap per enemy so a Sap is never
+-- held back, then the stealth card comes back if you still see one.
 local card = A.Card("AutoArena_AlertCard", -180)
 local warnedAt = {}
 local function Quiet(key)
@@ -28,39 +29,57 @@ local function Colored(name, class)
     local cc = class and RAID_CLASS_COLORS[class]
     return (cc and string.format("|cff%02x%02x%02x", cc.r * 255, cc.g * 255, cc.b * 255) or "") .. A.StripRealm(name) .. "|r"
 end
-local function Warn(e, label)
+local seen, onCard = {}, nil
+local function Line(e)
     local yards = e.guid and A.Yards(e.guid)
-    card:Warn("|cffff4040" .. label .. "|r", Colored(e.name, e.class)
-        .. " is stealthed " .. (yards and math.floor(yards + 0.5) .. " yd away" or "nearby"),
-        "Interface\\Icons\\" .. (STEALTH_ICON[label] or "Ability_Stealth"),
-        e.name, e.guid, A.StripRealm(e.name) .. " is stealthed near me")
-    if db.sounds then PlaySound("RaidWarning") end
+    return Colored(e.name, e.class) .. " is stealthed " .. (yards and math.floor(yards + 0.5) .. " yd away" or "nearby")
 end
--- GAP: no event says you detect a hidden unit; a DLL should give one
--- (UNIT_STEALTH_DETECTED). A hider still in your view a moment after he hid is
--- one you detect: the server takes one you cannot detect out of your view.
--- UNVERIFIED: that OctoWoW does so within a second. Called on every change of
--- an enemy's stealth, view or death (Tracking.lua's Draw).
-local CONFIRM = 1
+local function Hold(e)
+    onCard = e
+    if not e then return card:Hide() end
+    e.onCardAs = e.stealth
+    card:Warn("|cffff4040" .. e.stealth .. "|r", Line(e), "Interface\\Icons\\" .. (STEALTH_ICON[e.stealth] or "Ability_Stealth"),
+        e.name, e.guid, A.StripRealm(e.name) .. " is stealthed near me", true)
+end
+card.after = function() if not onCard then Hold(seen[#seen]) end end
+-- Called on every change of an enemy's stealth, view or death (Tracking.lua's Draw).
 function AL.Detect(e)
-    if e.sample or not (e.stealth and e.visible and not e.dead) then e.detected, e.detectAt = nil, nil; return end
-    if e.detected or e.detectAt then return end
-    local at = GetTime()
-    e.detectAt = at
-    C_Timer.NewTimer(CONFIRM, function()
-        if e.detectAt ~= at then return end
-        e.detectAt = nil
-        if e.stealth and e.visible and not e.dead then
-            e.detected = true
-            Warn(e, e.stealth)
+    local on = not e.sample and e.stealth and e.visible and not e.dead and true or nil
+    if on == e.detected then
+        if on and onCard == e and e.onCardAs ~= e.stealth then Hold(e) end -- Stealth became Vanish
+        return
+    end
+    e.detected = on
+    if on then
+        seen[#seen + 1] = e
+        Hold(e)
+        if db.sounds then PlaySound("RaidWarning") end
+    else
+        -- Shifted by hand: table.remove stops shrinking a table grown by
+        -- t[#t + 1] on Lua 5.0 (wowlua.py, seen in play).
+        for i = #seen, 1, -1 do
+            if seen[i] == e then
+                for j = i, #seen do seen[j] = seen[j + 1] end
+            end
         end
-    end)
+        if onCard == e then Hold(seen[#seen]) end
+    end
+end
+-- His yards on the card, written when the whole yard changes (the distance look).
+function AL.DetectYards(e)
+    if onCard == e then card.line:SetText(Line(e)) end
+end
+-- An enemy who leaves the roster leaves the card.
+function AL.Undetect(e)
+    e.stealth = nil
+    AL.Detect(e)
 end
 -- A hidden enemy's spell on you or your group (a Sap, an opener).
 function AL.Ambush(e, spell, target)
     if Quiet((e.guid or e.name) .. "!") then return end
     local spellName, _, icon = GetSpellInfo(spell)
     spellName = spellName or "Ambush"
+    onCard = nil
     card:Warn("|cffff4040" .. spellName .. "|r", Colored(e.name, e.class) .. " on " .. A.StripRealm(target),
         icon, e.name, e.guid, A.StripRealm(e.name) .. ": " .. spellName .. " on " .. A.StripRealm(target))
     if db.sounds then PlaySound("RaidWarning") end

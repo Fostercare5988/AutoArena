@@ -82,6 +82,7 @@ local function Range()
         if n ~= e.yards or blocked ~= e.blocked then
             e.yards, e.blocked = n, blocked
             if show and e.row and not e.dead and e.visible then e.row.yards:SetText(A.YardText(n, blocked)) end
+            if e.detected then A.Alerts.DetectYards(e) end
         end
     end
     if aged then InView() end

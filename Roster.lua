@@ -251,7 +251,7 @@ local TOKENS = { "UPDATE_BATTLEFIELD_SCORE", "NAME_PLATE_UNIT_ADDED", "PLAYER_TA
 
 -- A match begins and ends at a loading screen.
 local function Reset()
-    for i = #roster, 1, -1 do roster[i] = nil end
+    for i = #roster, 1, -1 do A.Alerts.Undetect(roster[i]); roster[i] = nil end
     for _, t in ipairs({ byName, byGUID, classes, known }) do table.wipe(t) end
     A.Tracking.Reset()
     A.Pets.Reset()

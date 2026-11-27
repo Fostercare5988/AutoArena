@@ -16,8 +16,9 @@ for OctoWoW (WoW 1.12.1). It was the arena part of AutoBG and has its own addon 
   distance with line of sight. Left click targets, right click focuses.
 - **Stealth tracker.** A Stealth, Vanish or Prowl, heard as a cast, an aura or a
   combat event, shows on the row (the spell's icon, how long ago, how far his last
-  spot is). When you detect a hidden enemy yourself, at any distance or behind a
-  wall, a card pops with a sound: one per detection, a click targets him.
+  spot is). While you see a hidden enemy, at any distance or behind a wall, a
+  card stands on screen with his distance, and goes when you no longer see him;
+  a sound when he comes into sight, a click targets him.
   A hidden enemy's spell on one of you (a Sap, an opener) raises its own card.
 - **Out of view:** an enemy you cannot see keeps his last health and how long ago.
 - **Enemy pets** in a list of their own; an alert when an enemy drinks (once he
