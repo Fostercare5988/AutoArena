@@ -58,6 +58,10 @@ SettingsRegistrar:AddRegistrant(function()
     Section("Alerts")
     Switch("sounds", "Warning sounds", "The raid-warning sound with the stealth and ambush cards, and when an enemy drinks.")
     Switch("callouts", "Callouts to your team", "Says in your group's chat when an enemy falls to 25% and when one dies.")
+    -- Rogues only: no other class can Sap (the player, 2026-11-27).
+    Switch("sapClick", "Sap on click", "A left click on the stealth card casts Sap on him; your target stays."
+        .. " Off: the click targets him."):AddShownPredicate(function() return select(2, UnitClass("player")) == "ROGUE" end)
+    Settings.GetSetting("AutoArena_sapClick"):SetValueChangedCallback(function() A.Alerts.SapClick() end)
     Settings.RegisterAddOnCategory(category)
 end)
 

@@ -11,7 +11,7 @@ local db = AutoArenaDB
 A.db = db
 
 A.DEFAULTS = { show = true, hideRealm = false, yards = true, width = 200, height = 32, text = 21,
-    callouts = false, sounds = true }
+    callouts = false, sounds = true, sapClick = false }
 local TABLES = { racials = true, arenaLog = true }
 
 -- One sweep clears every key nothing owns (KNOWN_PATTERNS KP-64); the page is
