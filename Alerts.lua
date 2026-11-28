@@ -67,7 +67,8 @@ function AL.Detect(e)
     e.detected = on
     if on then
         seen[#seen + 1] = e
-        Hold(e)
+        -- An ambush card on screen keeps its 4.5 s; this one follows it (card.after).
+        if not card.timer then Hold(e) end
         if db.sounds then PlaySound("RaidWarning") end
     else
         -- Shifted by hand: table.remove stops shrinking a table grown by
