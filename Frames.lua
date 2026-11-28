@@ -11,6 +11,8 @@ local roster = R.list
 local POWER = { [0] = { 0.25, 0.45, 1 }, [1] = { 1, 0.2, 0.2 }, [3] = { 1, 0.9, 0.2 } }
 local GOLD, BLUE = { 1, 0.82, 0 }, { 0.25, 0.6, 1 }
 local TRINKET_ICON = { Horde = "Interface\\Icons\\INV_Jewelry_TrinketPVP_02", Alliance = "Interface\\Icons\\INV_Jewelry_TrinketPVP_01" }
+-- By UnitRace's second answer and the scoreboard's race (KP-39).
+local HORDE = { Orc = true, Undead = true, Scourge = true, Tauren = true, Troll = true }
 local ICON = {}
 local function SpellIcon(id)
     if not ICON[id] then ICON[id] = select(3, GetSpellInfo(id)) or "Interface\\Icons\\INV_Misc_QuestionMark" end
@@ -181,6 +183,16 @@ end
 function F.Power(e)
     if e.row and e.row.entry == e then Power(e.row, e) end
 end
+-- A health change alone (Tracking.lua): the bar, and the percent where the row
+-- shows it; out of view the percent goes with its clock, so the whole row.
+function F.Health(e)
+    local r = e.row
+    if not r or r.entry ~= e then return end
+    if e.hiddenAt and not e.visible then return F.DrawRow(e) end
+    r.health:SetValue(e.dead and 0 or e.hp)
+    local pct = PCT[math.floor(e.hp * 100 + 0.5)]
+    if r.pct and r.pct ~= pct then r.pct = pct; r.status:SetText(pct) end
+end
 
 function F.DrawRow(e)
     local r = e.row
@@ -200,6 +212,7 @@ function F.DrawRow(e)
     end
     e.short = e.short or A.StripRealm(e.name)
     r.name:SetText(db.hideRealm and e.short or e.name)
+    r.pct = nil
     if hidden and e.hiddenAt and not e.visible then
         r.status:SetText(T.LABEL[e.stealth] or e.stealth)
         r.wave:SetTimeSpan(e.hiddenAt, e.hiddenAt + 3600)
@@ -215,8 +228,9 @@ function F.DrawRow(e)
         r.clock:SetEnabled(true)
     else
         r.clock:SetEnabled(false)
+        if not (e.dead or e.feign or hidden) then r.pct = PCT[math.floor(e.hp * 100 + 0.5)] end
         r.status:SetText(e.dead and "DEAD" or e.feign and "|cffffd100FEIGN|r" or hidden and (T.LABEL[e.stealth] or e.stealth)
-            or PCT[math.floor(e.hp * 100 + 0.5)] or "")
+            or r.pct or "")
     end
     r.count:SetText(e.count and e.count > 0 and NUM[e.count] or "")
     r.yards:SetText(db.yards and not e.dead and (e.visible and A.YardText(e.yards, e.blocked)
@@ -225,7 +239,11 @@ function F.DrawRow(e)
     local edge = e.guid and (e.guid == T.target and GOLD or e.guid == T.focus and BLUE)
     if edge then r.edge:SetTexture(edge[1], edge[2], edge[3]); r.edge:Show() else r.edge:Hide() end
     if r.blank then r.blank = nil; r.trinket:Show() end
-    r.trinket.tex:SetTexture(TRINKET_ICON[UnitFactionGroup("player") == "Horde" and "Alliance" or "Horde"] or TRINKET_ICON.Horde)
+    -- The trinket of his side, which his race tells (teams of both factions
+    -- meet in battlegrounds, servers/octowow.md); the other faction until known.
+    local side = e.race and (HORDE[e.race] and "Horde" or "Alliance")
+        or UnitFactionGroup("player") == "Horde" and "Alliance" or "Horde"
+    if r.side ~= side then r.side = side; r.trinket.tex:SetTexture(TRINKET_ICON[side]) end
     -- A sweep is written when a use starts or the row shows another enemy.
     if r.trinketAt ~= e.trinketAt then
         r.trinketAt = e.trinketAt

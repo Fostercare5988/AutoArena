@@ -135,10 +135,23 @@ list:SetWidth(150)
 list:SetHeight(1)
 list:Hide()
 local watch = CreateFrame("Frame")
-local rows, guids = {}, {}
+local rows, guids, rowOf = {}, {}, {}
+local PET_EVENTS = { "UNIT_HEALTH", "UNIT_VISIBILITY_CHANGED", "UNIT_NAME_UPDATE" }
+-- One pet's health and view: a pet's health event, many a second in a fight,
+-- makes no text. The names are written when the list or a name changes.
+local function Fill(r, p)
+    local max = UnitHealthMax(p.guid)
+    r.health:SetValue(max and max > 0 and UnitHealth(p.guid) / max or 1)
+    r:SetAlpha(UnitIsVisible(p.guid) and 1 or 0.45)
+end
+local function Name(r, p)
+    r.text:SetText((UnitName(p.guid) or p.name) .. "  |cffaaaaaa" .. A.StripRealm(UnitName(p.owner) or "?") .. "|r")
+end
+-- The list when a pet comes or goes.
 local function Draw()
     for i = #order, 1, -1 do order[i] = nil end
     for i = #guids, 1, -1 do guids[i] = nil end
+    table.wipe(rowOf)
     for _, p in pairs(pets) do order[#order + 1] = p; guids[#guids + 1] = p.guid end
     for i = 1, math.max(#order, #rows) do
         local p, r = order[i], rows[i]
@@ -158,24 +171,29 @@ local function Draw()
             rows[i] = r
         end
         if p then
-            local max = UnitHealthMax(p.guid)
-            r.health:SetValue(max and max > 0 and UnitHealth(p.guid) / max or 1)
-            r.text:SetText((UnitName(p.guid) or p.name) .. "  |cffaaaaaa" .. A.StripRealm(UnitName(p.owner) or "?") .. "|r")
-            r:SetAlpha(UnitIsVisible(p.guid) and 1 or 0.45)
-            A.Bind(r, p.guid)
+            r.pet, rowOf[p.guid] = p, r
+            Fill(r, p)
+            Name(r, p)
+            if r.bound ~= p.guid then r.bound = p.guid; A.Bind(r, p.guid) end
             r:Show()
         elseif r then
-            A.Bind(r, nil)
+            r.pet = nil
+            if r.bound then r.bound = nil; A.Bind(r, nil) end
             r:Hide()
         end
     end
     list:SetHeight(math.max(1, #order * 18))
     list:SetShown(#order > 0)
-    for _, ev in ipairs({ "UNIT_HEALTH", "UNIT_VISIBILITY_CHANGED", "UNIT_NAME_UPDATE" }) do
+    for _, ev in ipairs(PET_EVENTS) do
         if #guids > 0 then watch:RegisterGUIDEvent(ev, unpack(guids)) else watch:UnregisterGUIDEvent(ev) end
     end
 end
-watch:SetScript("OnEvent", Draw)
+watch:SetScript("OnEvent", function(_, event, guid)
+    local r = rowOf[guid]
+    if not r then return end
+    Fill(r, r.pet)
+    if event ~= "UNIT_HEALTH" then Name(r, r.pet) end
+end)
 -- An owner the client does not have as a unit yet (his totem or pet is in view,
 -- he is not): his GUID waits, and the sweep looks again.
 local function Owner(owner)
@@ -194,10 +212,13 @@ function P.Sight(unit)
     Owner(owner)
     Draw()
 end
+-- An owner now in view: his name goes on his pet's row.
 function P.Resolve()
+    local found
     for owner in pairs(pending) do
-        if UnitExists(owner) then pending[owner] = nil; R.Sight(owner) end
+        if UnitExists(owner) then pending[owner], found = nil, true; R.Sight(owner) end
     end
+    if found then Draw() end
 end
 function P.Reset()
     table.wipe(pets)

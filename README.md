@@ -5,10 +5,12 @@ for OctoWoW (WoW 1.12.1). It was the arena part of AutoBG and has its own addon 
 
 ## What it does
 
-- **Finds the other team early.** From the loading screen: the arena scoreboard
-  (names, class, race), the server's team list, nameplates already up, every combat
-  and aura event that names a player, totems and pets that lead to their owner, your
-  team's targets, then UnitXP's enemy cycle. A slot shows "?" until its enemy is found.
+- **Finds the other team.** Every way the game names a player is watched from the
+  loading screen: nameplates already up, every combat and aura event, totems and
+  pets that lead to their owner, your team's targets, UnitXP's enemy cycle. The
+  arena scoreboard and the server's team list name the whole team (class and race)
+  the moment the gates open. A slot shows "?" until its enemy is found; after the
+  match nobody new is added.
 - **One row per enemy**, in the order found, so a row never moves under a click:
   class-coloured health, mana/rage/energy, cast bar (orange cast, blue channel, grey
   uninterruptible), PvP trinket and racial with their cooldowns, raid icon, gold

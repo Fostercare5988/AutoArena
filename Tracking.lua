@@ -99,21 +99,25 @@ InView = function()
 end
 T.InView = InView
 
-local function Health(e)
+-- quick: a health event, the busiest of a fight. It writes the bar and the
+-- percent, and the whole row only when he died, rose or feigns.
+local function Health(e, quick)
     local g = e.guid
     local max = UnitHealthMax(g)
     if max and max > 0 then e.hp = UnitHealth(g) / max end
     -- A hunter feigning death is alive (### UnitIsFeignDeath(unit); UNVERIFIED on
     -- OctoWoW): FEIGN on his row, still counted.
-    e.feign = UnitIsFeignDeath(g) and true or nil
-    local dead = not e.feign and UnitIsDeadOrGhost(g) and true or nil
+    local feign = UnitIsFeignDeath(g) and true or nil
+    local dead = not feign and UnitIsDeadOrGhost(g) and true or nil
+    local same = feign == e.feign and dead == e.dead
+    e.feign = feign
     if dead and not e.dead then
         e.dead, e.castTo, e.stealth, e.hiddenAt, e.lastX, e.lastYards = true, nil, nil, nil, nil, nil
     elseif not dead and e.dead then
         e.dead = nil
     end
     A.Alerts.Health(e)
-    Draw(e)
+    if quick and same then A.Frames.Health(e) else Draw(e) end
     if dead ~= e.wasDead then e.wasDead = dead; A.Frames.Title() end
 end
 
@@ -212,7 +216,7 @@ local function StopCast(e)
 end
 
 local HANDLE = {
-    UNIT_HEALTH = Health,
+    UNIT_HEALTH = function(e) Health(e, true) end,
     UNIT_AURA_DELTA = Auras,
     UNIT_VISIBILITY_CHANGED = function(e, visible)
         e.visible = visible and true or nil

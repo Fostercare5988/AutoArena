@@ -49,12 +49,18 @@ local function Learn(e, guid)
     A.Frames.Dirty()
 end
 
+-- The match is over once the game names a winner (GetBattlefieldWinner, as the
+-- score window reads it, WorldStateFrame.lua:351). The group may be gone by then:
+-- twice the match log (read 2026-11-28) shows a loading screen in the arena after
+-- the end, alone, and the teammate named an enemy. Nobody new is taken in after it.
+local over
+
 -- A unit seen through a token or GUID: every player not of your group is an
 -- enemy in an arena, attackable or not (behind the gates the other team is not
 -- hostile yet, 2026-11-24). Totems and pets lead to their owner.
 local Sight
 Sight = function(unit)
-    if not UnitExists(unit) then return end
+    if over or not UnitExists(unit) then return end
     if not UnitIsPlayer(unit) then return A.Pets.Sight(unit) end
     local name = UnitName(unit)
     if not name or name == UNKNOWNOBJECT or A.InGroup(name) or Key(name) == Key(UnitName("player")) then return end
@@ -74,8 +80,10 @@ function R.AskScores()
 end
 local function ReadScores()
     if R.preview then return end
+    over = over or GetBattlefieldWinner() ~= nil
     local me = Key(UnitName("player"))
-    A.Log("scores", GetNumBattlefieldScores() .. " rows")
+    A.Log("scores", GetNumBattlefieldScores() .. " rows" .. (over and ", match over" or ""))
+    if over then return end
     for i = 1, GetNumBattlefieldScores() do
         local name, _, _, _, _, _, _, race, class = GetBattlefieldScore(i)
         if name and name ~= "" then
@@ -96,7 +104,9 @@ local function ReadScores()
 end
 -- The server's own list: "S2C_SCOREBOARD;winner;count;name|team|x:name|team|x"
 -- (Turtle_ArenaUI.lua:276; delimiters ";" ":" "|"). Your row gives your team, any
--- other team's row is an enemy. UNVERIFIED: that it answers before the gates.
+-- other team's row is an enemy. The match log (read 2026-11-28): before the gates
+-- it lists your team only, and both teams the moment they open (61 s), as the
+-- scoreboard does; asked every 5 s, the answer came 0.1 s after an ask.
 local function Scoreboard(msg)
     local list = msg and string.match(msg, "^S2C_SCOREBOARD;[^;]*;[^;]*;(.*)$")
     if not list then return end
@@ -162,7 +172,7 @@ end
 -- none and a slot of the team has no GUID; after 20 s every third second.
 local sweep, ticks = nil, 0
 local function Sweep()
-    if not A.zone.arena or R.Missing() == 0 then
+    if not A.zone.arena or over or R.Missing() == 0 then
         if sweep then sweep:Cancel(); sweep = nil end
         return
     end
@@ -175,9 +185,16 @@ local function Sweep()
     Resolve()
     if ticks > 20 and ticks % 3 ~= 0 then return end
     if UnitExists("target") then return end
+    -- Each step is a target change for every addon: it stops when the team is
+    -- found or the cycle comes round to its first enemy again.
+    local first
     for _ = 1, 10 do
         if not UnitXP("target", "nextEnemyInCycle") then break end
+        local guid = UnitGUID("target")
+        if guid == first then break end
+        first = first or guid
         Sight("target")
+        if R.Missing() == 0 then break end
     end
     ClearTarget()
 end
@@ -264,6 +281,7 @@ A.OnZone(function(fresh)
     if fresh then Reset() elseif on == setFor then return end
     if on and (fresh or setFor ~= on) then A.MatchStart() elseif not on then A.MatchEnd() end
     setFor = on
+    over = on and GetBattlefieldWinner() ~= nil
     if sweep then sweep:Cancel(); sweep = nil end
     ticks = 0
     for _, ev in ipairs(TOKENS) do
