@@ -38,6 +38,10 @@ SettingsRegistrar:AddRegistrant(function()
     end
     layout:AddInitializer(CreateSettingsButtonInitializer("Preview frames", "Preview", function() A.Preview(not A.previewing) end,
         "The enemy frame with samples, to drag into place. It ends when this window closes.", true))
+    local minimap = Setting("minimap", "Minimap button")
+    minimap:SetValueChangedCallback(function() A.MinimapButton() end)
+    Settings.CreateCheckbox(category, minimap,
+        "A button on the minimap: click it for the enemy frame, Preview, sounds and callouts; right-click it for this page.")
 
     Section("Enemy frame")
     local show = Switch("show", "Show", "Show the other team's frame in an arena.")
@@ -65,8 +69,12 @@ SettingsRegistrar:AddRegistrant(function()
     Settings.RegisterAddOnCategory(category)
 end)
 
+function A.OpenPage()
+    if category then Settings.OpenToCategory(category:GetID()) end
+end
+
 SLASH_AUTOARENA1 = "/aa"
 SlashCmdList.AUTOARENA = function(msg)
     if string.lower(msg or "") == "sap" then return A.Alerts.SapCard() end
-    if category then Settings.OpenToCategory(category:GetID()) end
+    A.OpenPage()
 end

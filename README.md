@@ -41,5 +41,7 @@ Unzip the release into `Interface\AddOns` so that
 `Interface\AddOns\AutoArena\AutoArena.toc` exists, and restart the game.
 `/aa` opens the settings (also under AddOn Options); *Preview* shows the frame to drag.
 
+The crossed swords on the minimap: **click** to switch the enemy frame, the preview, the warning sounds and the callouts; **right-click** for the settings; **drag** to move it. The settings can hide it.
+
 `/aa sap` casts Sap on the enemy on the stealth card, your target kept. A macro
 with `/aa sap` and `/abg sap` (AutoBG) on one key works everywhere.
