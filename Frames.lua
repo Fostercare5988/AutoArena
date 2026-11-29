@@ -62,6 +62,55 @@ local function IconSize(f, h)
     f.cd:GetCountdownFontString():SetFont("Fonts\\ARIALN.TTF", math.max(9, math.floor(h * 0.55)), "OUTLINE")
 end
 
+-- His cooldowns sit in the cast bar's lane, as many as fit (the player's
+-- choice, 2026-11-30: "Cast-bar lane"); the cast covers them while it runs.
+local function LaneMax() return math.max(1, math.floor(db.width * 0.75 / (db.height + 2))) end
+local function PlaceLane(r, i)
+    local b, h = r.lane[i], db.height
+    IconSize(b, h)
+    b:ClearAllPoints()
+    b:SetPoint("RIGHT", r.racial, "LEFT", -3 - (i - 1) * (h + 2), 0)
+end
+-- Diminishing returns: small icons right of the raid mark's place, the next
+-- hold's length on each (½, ¼, IMM; "~" while the server's rule is a guess).
+local function PlaceDR(r, i)
+    local d, h = r.drs[i], db.height
+    local s = math.floor(h * 0.75)
+    d:SetWidth(s)
+    d:SetHeight(s)
+    d.text:SetFont("Fonts\\ARIALN.TTF", math.max(9, math.floor(s * 0.5)), "OUTLINE")
+    d:ClearAllPoints()
+    d:SetPoint("LEFT", r, "RIGHT", 6 + h + (i - 1) * (s + 2), 0)
+end
+local function DRIcon(r, i)
+    local d = CreateFrame("Frame", nil, r)
+    d.tex = d:CreateTexture(nil, "ARTWORK")
+    d.tex:SetAllPoints(d)
+    d.tex:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    d.text = A.Text(d, 10)
+    d.text:SetPoint("BOTTOM", d, "BOTTOM", 0, 1)
+    r.drs[i] = d
+    PlaceDR(r, i)
+    return d
+end
+local function LaneIcon(r, i)
+    r.lane[i] = Icon(r)
+    PlaceLane(r, i)
+    return r.lane[i]
+end
+local GROUPS, AIM = {}, {}
+-- "> YOU" in red; a teammate's name in his class colour. Made once per unit.
+local function AimText(g)
+    if g == UnitGUID("player") then return "|cffff3030> YOU|r" end
+    if not A.Ours(g) then return "" end
+    if not AIM[g] then
+        local cc = RAID_CLASS_COLORS[select(2, UnitClass(g)) or ""]
+        AIM[g] = (cc and string.format("|cff%02x%02x%02x", cc.r * 255, cc.g * 255, cc.b * 255) or "|cffffffff")
+            .. "> " .. A.StripRealm(UnitName(g) or "?") .. "|r"
+    end
+    return AIM[g]
+end
+
 local main = CreateFrame("Frame", "AutoArena_Frame", UIParent)
 main:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -260, -200)
 main:SetHeight(18)
@@ -110,6 +159,13 @@ local function Row(i)
     r.count = A.Text(r.health, 12)
     r.count:SetPoint("RIGHT", r.yards, "LEFT", -6, 0)
     r.count:SetTextColor(1, 0.6, 0.1)
+    -- Whom he targets, before the count.
+    r.aim = A.Text(r.health, 12)
+    r.aim:SetPoint("RIGHT", r.count, "LEFT", -6, 0)
+    -- What holds him (crowd control, immunity) and its time, at the left edge.
+    r.hold = Icon(r.health)
+    r.hold:Hide()
+    r.drs, r.lane = {}, {}
     r.mark = r.health:CreateTexture(nil, "OVERLAY")
     r.mark:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcons")
     r.mark:SetPoint("LEFT", r, "RIGHT", 3, 0)
@@ -159,7 +215,12 @@ function F.Layout()
         IconSize(r.trinket, h)
         r.stealthIcon:SetWidth(h - 4)
         r.stealthIcon:SetHeight(h - 4)
-        r.stealthTex = 0 -- the name is placed again at the next draw
+        r.stealthTex, r.lead = 0, nil -- the name is placed again at the next draw
+        r.aim:SetFont("Fonts\\ARIALN.TTF", math.max(8, db.text - 2), "OUTLINE")
+        IconSize(r.hold, h - 4)
+        r.hold:ClearAllPoints()
+        r.hold:SetPoint("LEFT", r, "LEFT", 2, 0)
+        for j = 1, #r.drs do PlaceDR(r, j) end
         r.trinket:SetPoint("RIGHT", r, "LEFT", -3, 0)
         IconSize(r.racial, h)
         r.racial:SetPoint("RIGHT", r.trinket, "LEFT", -2, 0)
@@ -168,6 +229,7 @@ function F.Layout()
         r.cast:SetPoint("RIGHT", r.racial, "LEFT", -3, 0)
         r.cast.icon:SetWidth(h)
         r.cast.icon:SetHeight(h)
+        for j = 1, #r.lane do PlaceLane(r, j) end
     end
 end
 function F.Apply() F.Layout(); F.Draw() end
@@ -201,14 +263,46 @@ function F.DrawRow(e)
     local hidden = e.stealth and not e.dead
     r.health:SetStatusBarColor(cc and cc.r or 0.5, cc and cc.g or 0.5, cc and cc.b or 0.5)
     r.health:SetValue(e.dead and 0 or e.hp)
+    -- What holds him takes the left edge; else a hidden enemy's stealth spell.
     -- Not dimmed: the icon and the label say it (the player, 2026-11-23).
-    local icon = hidden and e.stealthSpell and SpellIcon(e.stealthSpell) or nil
+    local hold = not e.dead and e.hold or nil
+    if hold then
+        if r.holdOf ~= hold or r.holdTo ~= hold.to then
+            r.holdOf, r.holdTo = hold, hold.to
+            r.hold.tex:SetTexture(hold.icon or SpellIcon(hold.spell))
+            if hold.to then r.hold.cd:SetCooldown(hold.from, hold.to - hold.from) else r.hold.cd:Clear() end
+        end
+        r.hold:Show()
+    elseif r.holdOf then
+        r.holdOf, r.holdTo = nil, nil
+        r.hold.cd:Clear()
+        r.hold:Hide()
+    end
+    local icon = not hold and hidden and e.stealthSpell and SpellIcon(e.stealthSpell) or nil
     if r.stealthTex ~= icon then
         r.stealthTex = icon
         r.stealthIcon:SetTexture(icon)
         r.stealthIcon:SetShown(icon and true or false)
+    end
+    local lead = (icon or hold) and true or false
+    if r.lead ~= lead then
+        r.lead = lead
         r.name:ClearAllPoints()
-        r.name:SetPoint("LEFT", r, "LEFT", icon and db.height or 6, 0)
+        r.name:SetPoint("LEFT", r, "LEFT", lead and db.height or 6, 0)
+    end
+    r.aim:SetText(e.sample and e.sampleAim or e.aim and not e.dead and AimText(e.aim) or "")
+    local groups = e.dead and GROUPS or A.Spells.Groups(e, GROUPS)
+    if e.dead then for i = #GROUPS, 1, -1 do GROUPS[i] = nil end end
+    for i = 1, math.max(#groups, #r.drs) do
+        local st, d = i <= 3 and groups[i], r.drs[i]
+        if st then
+            d = d or DRIcon(r, i)
+            d.tex:SetTexture(st.icon or SpellIcon(st.spell))
+            d.text:SetText(A.Spells.Label(st, st.group))
+            d:Show()
+        elseif d then
+            d:Hide()
+        end
     end
     e.short = e.short or A.StripRealm(e.name)
     r.name:SetText(db.hideRealm and e.short or e.name)
@@ -274,6 +368,27 @@ function F.DrawRow(e)
     else
         r.cast:Hide()
     end
+    -- His cooldowns, newest by the trinket, while no cast covers the lane.
+    local n = 0
+    if e.cds and not e.dead and not r.cast:IsShown() then
+        local max = LaneMax()
+        for _, c in ipairs(e.cds) do
+            if n >= max then break end
+            n = n + 1
+            local b = r.lane[n] or LaneIcon(r, n)
+            if b.spell ~= c.spell or b.at ~= c.at then
+                b.spell, b.at = c.spell, c.at
+                b.tex:SetTexture(c.icon or SpellIcon(c.spell))
+                b.cd:SetCooldown(c.at, c.secs)
+            end
+            b:Show()
+        end
+    end
+    for i = n + 1, #r.lane do
+        local b = r.lane[i]
+        if b.at then b.spell, b.at = nil, nil; b.cd:Clear() end
+        b:Hide()
+    end
     -- Bound again only when the row shows another unit, not on every redraw.
     local unit = not e.sample and e.guid or nil
     if r.bound ~= unit then
@@ -298,8 +413,14 @@ local function Blank(r)
     r.status:SetText("")
     r.count:SetText("")
     r.yards:SetText("")
-    r.stealthTex = 0
+    r.stealthTex, r.lead = 0, nil
     r.stealthIcon:Hide()
+    r.aim:SetText("")
+    r.holdOf, r.holdTo = nil, nil
+    r.hold.cd:Clear()
+    r.hold:Hide()
+    for _, d in ipairs(r.drs) do d:Hide() end
+    for _, b in ipairs(r.lane) do b.spell, b.at = nil, nil; b.cd:Clear(); b:Hide() end
     r.edge:Hide()
     r.mark:Hide()
     r.cast:Hide()
@@ -315,13 +436,15 @@ end
 local function Total()
     return math.max(#roster, not R.preview and A.TeamSize() or 0)
 end
+-- "Enemies 4/5", and how many of them target you.
 function F.Title()
-    local dead = 0
+    local dead, onMe, me = 0, 0, UnitGUID("player")
     for _, e in ipairs(roster) do
-        if e.dead then dead = dead + 1 end
+        if e.dead then dead = dead + 1
+        elseif e.aim == me or e.sample and e.sampleAim then onMe = onMe + 1 end
     end
     local total = Total()
-    main.title:SetText("Enemies " .. total - dead .. "/" .. total)
+    main.title:SetText("Enemies " .. total - dead .. "/" .. total .. (onMe > 0 and "  |cffff3030" .. onMe .. " on you|r" or ""))
 end
 
 local dirty

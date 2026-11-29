@@ -39,6 +39,17 @@ T.LABEL = { STEALTH = "|cffc7b5ffSTEALTH|r", PROWL = "|cffd2c2ffPROWL|r", VANISH
 -- Every change of his stealth, view or death is drawn: the stealth card's look.
 local function Draw(e) A.Alerts.Detect(e); A.Frames.DrawRow(e) end
 
+-- Whom he targets (### Unit tokens (GUID literals): "0x...target"), read when he
+-- comes into view and on each UNIT_TARGET by his GUID. UNVERIFIED: that the
+-- engine sends UNIT_TARGET to a GUID registration of a unit with no token.
+local function Aim(e)
+    local g = e.visible and e.guid and UnitGUID(e.guid .. "target") or nil
+    if g == e.aim then return end
+    e.aim = g
+    A.Frames.DrawRow(e)
+    A.Frames.Title()
+end
+
 -- Where an enemy who can hide was last in view (### UnitPosition(unit), the
 -- C_PlayerInfo one: SuperWoW's global has another shape). Kept a minute. Only
 -- an enemy in view is read, and only the distance to it is used, so which axis
@@ -161,14 +172,20 @@ local function Trinket(e)
     e.trinketAt = now
     Draw(e)
 end
--- Coming into view: the auras read once.
+-- Coming into view: the auras read once, the stealth and what holds him.
 local slots = {}
 local function AllAuras(e)
     local found
-    C_UnitAuras.GetAuraSlots(e.guid, "HELPFUL", nil, nil, slots)
-    for i = 1, slots.n or #slots do
-        local a = C_UnitAuras.GetAuraDataBySlot(e.guid, slots[i])
-        if a and STEALTH[a.spellId] then found = a end
+    A.Spells.Clear(e)
+    for _, filter in ipairs({ "HELPFUL", "HARMFUL" }) do
+        C_UnitAuras.GetAuraSlots(e.guid, filter, nil, nil, slots)
+        for i = 1, slots.n or #slots do
+            local a = C_UnitAuras.GetAuraDataBySlot(e.guid, slots[i])
+            if a then
+                if STEALTH[a.spellId] then found = a end
+                A.Spells.Aura(e, a, true)
+            end
+        end
     end
     if found then Stealth(e, STEALTH[found.spellId], found.auraInstanceID, TIMED[found.spellId], found.spellId)
     elseif e.stealth then Unstealth(e) end
@@ -183,10 +200,12 @@ local function Auras(e, info)
             if STEALTH[a.spellId] then Stealth(e, STEALTH[a.spellId], added[i], TIMED[a.spellId], a.spellId) end
             if TRINKET[a.spellId] then Trinket(e) end
             A.Alerts.Aura(e, a)
+            A.Spells.Aura(e, a)
         end
     end
     for i = 1, removed and #removed or 0 do
         if removed[i] == e.stealthID then Unstealth(e) end
+        A.Spells.Removed(e, removed[i])
     end
     -- Hidden by a cast whose aura never reached us: an aura going is the time to look.
     if removed and e.stealth and not e.stealthID then AllAuras(e) end
@@ -226,8 +245,10 @@ local HANDLE = {
             e.hiddenAt, e.lastYards = nil, nil
             Health(e)
             AllAuras(e)
+            Aim(e)
         else
-            e.castTo, e.yards = nil, nil
+            e.castTo, e.yards, e.aim = nil, nil, nil
+            A.Frames.Title()
             if e.guid then Spot(e, e.guid) end
             if not e.dead then e.hiddenAt = GetTime() end
             Draw(e)
@@ -243,7 +264,9 @@ local HANDLE = {
         if HIDES[spell] then Stealth(e, HIDES[spell], e.stealthID, TIMED[spell], spell) end
         if TRINKET[spell] then Trinket(e) end
         if T.RACIAL[spell] then e.racial, e.racialAt = spell, GetTime(); Draw(e) end
+        if not (TRINKET[spell] or T.RACIAL[spell]) then A.Spells.Cast(e, spell) end
     end,
+    UNIT_TARGET = Aim,
     UNIT_POWER_UPDATE = function(e) A.Frames.Power(e) end,
 }
 local watch = CreateFrame("Frame")
@@ -261,7 +284,7 @@ end
 function T.Learned(e)
     local g = e.guid
     e.visible = UnitIsVisible(g) and true or nil
-    if e.visible then Health(e); AllAuras(e) end
+    if e.visible then Health(e); AllAuras(e); Aim(e) end
     e.mark = GetRaidTargetIndex(g)
     InView()
     Draw(e)

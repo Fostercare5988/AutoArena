@@ -153,15 +153,19 @@ local function Scoreboard(msg)
 end
 
 -- 2. Which unit ------------------------------------------------------------------
--- Every player a combat or aura event names (NamPower EVENTS.md): looked at once.
--- A dead one is looked at again alive.
+-- Every player a combat or aura event names (NamPower EVENTS.md): looked at until
+-- he is taken. A dead one is looked at again alive.
 local known = {}
 local function Named(guid, how)
     if not guid or known[guid] or not string.find(guid, "^0x00000000") then return end
     if byGUID[guid] then known[guid] = true; return end
     if not (UnitExists(guid) and UnitIsPlayer(guid)) or UnitIsDeadOrGhost(guid) then return end
     if not A.Ours(guid) then Sight(guid, how) end
-    known[guid] = true
+    -- Done once he has a row or is one of you. A name the client has not got yet
+    -- ("Unknown": another realm's player at the start) is asked again at the next
+    -- event or plate look; marked done, he was never looked at again (the old
+    -- AutoBG Spy waited for the name, as here).
+    if byGUID[guid] or A.Ours(guid) then known[guid] = true end
 end
 -- A caster that is no player: a totem pulsing its buff, a pet. Only a caster that is
 -- a unit now counts: a buff a pet carried in from outside names nobody here.
@@ -345,7 +349,7 @@ local TOKENS = { "UPDATE_BATTLEFIELD_SCORE", "NAME_PLATE_UNIT_ADDED", "PLAYER_TA
 
 -- A match begins and ends at a loading screen.
 local function Reset()
-    for i = #roster, 1, -1 do A.Alerts.Undetect(roster[i]); roster[i] = nil end
+    for i = #roster, 1, -1 do A.Alerts.Undetect(roster[i]); A.Spells.Reset(roster[i]); roster[i] = nil end
     for _, t in ipairs({ byName, byGUID, classes, known }) do table.wipe(t) end
     A.Tracking.Reset()
     A.Pets.Reset()
@@ -406,6 +410,17 @@ function R.Preview(on)
             e.stealthSpell = s[3] and 1787 or nil
             e.dead, e.count, e.visible = i == 4 or nil, i == 2 and 3 or nil, true
             e.yards = 14 + i * 13
+            -- The whole row: a Polymorph and its ½ on the first, a Kick and a Blink
+            -- in his lane; the second targets you.
+            if i == 1 then
+                local now, poly = GetTime(), "Interface\\Icons\\Spell_Nature_Polymorph"
+                e.hold = { icon = poly, from = now, to = now + 8, rank = 5 }
+                e.dr = { incap = { level = 1, active = 1, icon = poly } }
+                e.cds = { { icon = "Interface\\Icons\\Ability_Kick", at = now, secs = 10 },
+                    { icon = "Interface\\Icons\\Spell_Arcane_Blink", at = now - 5, secs = 15 } }
+            elseif i == 2 then
+                e.sampleAim = "|cffff3030> YOU|r"
+            end
         end
     end
     A.Frames.Dirty()

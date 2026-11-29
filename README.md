@@ -8,7 +8,9 @@ for OctoWoW (WoW 1.12.1). It was the arena part of AutoBG and has its own addon 
 - **Finds the other team.** Every way the game names a player is watched from the
   loading screen: nameplates already up, every combat and aura event, totems and
   pets that lead to their owner (named at once, even while he stays out of sight),
-  your team's targets, UnitXP's enemy cycle. Until the team is found your
+  your team's targets, UnitXP's enemy cycle and the game's own Tab. A name the
+  scoreboard gives is matched to the player the moment he comes into view, and
+  the slots follow your group as it fills. Until the team is found your
   nameplate range is at its widest, 80 yards (nameplates see through the gates),
   and back to your own setting after. The
   arena scoreboard and the server's team list name the whole team (class and race)
@@ -19,6 +21,16 @@ for OctoWoW (WoW 1.12.1). It was the arena part of AutoBG and has its own addon 
   uninterruptible), PvP trinket and racial with their cooldowns, raid icon, gold
   border on your target and blue on your focus, how many of your group target him,
   distance with line of sight. Left click targets, right click focuses.
+- **Who he targets:** "> YOU" in red on his row, or your teammate's name; the
+  title counts how many target you.
+- **Crowd control on his row:** the stun, fear, polymorph, silence or root he is
+  under (or his Divine Shield or Ice Block), with the seconds left.
+- **Diminishing returns:** small icons right of his row show how long his next
+  one of a kind lasts (½, ¼, IMM) until the 15 s window closes. OctoWoW publishes
+  no rules: a "~" marks a guess until your own matches have confirmed it.
+- **His cooldowns** (15 s or longer, and every interrupt) with the time left,
+  left of his trinket; his cast bar covers them while he casts. All spell data
+  comes from the game itself, so OctoWoW's changes are always in.
 - **Stealth tracker.** A Stealth, Vanish or Prowl, heard as a cast, an aura or a
   combat event, shows on the row (the spell's icon, how long ago, how far his last
   spot is). While you see a hidden enemy, at any distance or behind a wall, a
@@ -34,15 +46,18 @@ for OctoWoW (WoW 1.12.1). It was the arena part of AutoBG and has its own addon 
 
 ## DLLs it calls
 
-ClassicAPI (GUID events, unit tokens by name, the name cache, auras, settings window), NamPower
-(`SPELL_GO_OTHER`, `BUFF_ADDED_OTHER`, `AURA_CAST_ON_OTHER` and the others),
+ClassicAPI (GUID events, unit tokens by name, the name cache, auras and their
+timing, spell mechanics, Tab targeting, settings window), NamPower (spell data:
+cooldowns and effect mechanics; `SPELL_GO_OTHER`, `BUFF_ADDED_OTHER`,
+`AURA_CAST_ON_OTHER` and the others),
 UnitXP (the enemy cycle, line of sight), SuperWoW (the nameplate range).
 
 ## Install
 
 Unzip the release into `Interface\AddOns` so that
 `Interface\AddOns\AutoArena\AutoArena.toc` exists, and restart the game.
-`/aa` opens the settings (also under AddOn Options); *Preview* shows the frame to drag.
+`/aa` opens the settings (also under AddOn Options); *Preview* shows the frame to drag. In an arena,
+drag the enemy frame itself (out of combat).
 
 The crossed swords on the minimap: **click** to switch the enemy frame, the preview, the warning sounds and the callouts; **right-click** for the settings; **drag** to move it. The settings can hide it.
 

@@ -13,7 +13,8 @@ A.db = db
 A.DEFAULTS = { show = true, hideRealm = false, yards = true, width = 200, height = 32, text = 21,
     callouts = false, sounds = true, sapClick = false,
     minimap = true, minimapAngle = 270 } -- 1.1.0: the minimap button and the angle it was dragged to
-local TABLES = { racials = true, arenaLog = true }
+-- dr: what the play taught about each diminishing-returns group (Spells.lua).
+local TABLES = { racials = true, arenaLog = true, dr = true }
 
 -- A nameplate range a match left raised, the game closed before it ended (Roster.lua's Widen).
 if db.plateRange then SetCVar("NameplateRange", db.plateRange); db.plateRange = nil end
