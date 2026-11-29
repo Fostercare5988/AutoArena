@@ -195,6 +195,8 @@ end
 -- enemy cycle (dllmain.cpp:170) moves your target, so it runs only while you have
 -- none and a slot of the team has no GUID; after 20 s every third second.
 local sweep, ticks = nil, 0
+-- What moves your target while the sweep looks ("cycle", "tab"), for the match log.
+local looking
 -- The nameplates need no line of sight: through the gates they are the widest net
 -- (### NAME_PLATE_UNIT_ADDED, ### C_NamePlate.GetNamePlateGUIDs). While the sweep
 -- runs, SuperWoW's NameplateRange (10 to 80 yards, its Features.md) is at 80; it is
@@ -233,6 +235,7 @@ local function Sweep()
     -- found or the cycle comes round to its first enemy again.
     local first
     for _ = 1, 10 do
+        looking = "cycle"
         if not UnitXP("target", "nextEnemyInCycle") then break end
         local guid = UnitGUID("target")
         if guid == first then break end
@@ -240,7 +243,34 @@ local function Sweep()
         Sight("target", "cycle")
         if R.Missing() == 0 then break end
     end
+    -- Then the game's own Tab (### TargetNearestEnemy: players, pets and totems in
+    -- front, then near you): a teammate tabbed to an enemy behind the gates that
+    -- the cycle had not found (seen in play 2026-11-30). Its reach (cvar
+    -- targetNearestDistance, 41 yards) is 80 for this look only, put back before
+    -- your own Tab can use it. UNVERIFIED: that a cvar set and reset in one frame
+    -- takes effect, and that the game takes 80; the match log says "via tab".
+    first = nil
+    local reach = R.Missing() > 0 and GetCVar("targetNearestDistance")
+    if reach then
+        SetCVar("targetNearestDistance", "80")
+        looking = "tab"
+        for _ = 1, 5 do
+            TargetNearestEnemy()
+            local guid = UnitGUID("target")
+            if not guid or guid == first then break end
+            first = first or guid
+            Sight("target", "tab")
+            if R.Missing() == 0 then break end
+        end
+        SetCVar("targetNearestDistance", reach)
+    end
+    looking = nil
     ClearTarget()
+end
+local function Search()
+    if sweep or over or not A.zone.arena then return end
+    sweep = C_Timer.NewTicker(1, Sweep)
+    Widen(true)
 end
 
 local combat = CreateFrame("Frame")
@@ -291,7 +321,7 @@ units:SetScript("OnEvent", function(_, event, a1)
     elseif event == "NAME_PLATE_UNIT_ADDED" then
         Sight(a1)
     elseif event == "PLAYER_TARGET_CHANGED" then
-        Sight("target")
+        Sight("target", looking)
         A.Tracking.Selection()
     elseif event == "PLAYER_FOCUS_CHANGED" then
         Sight("focus")
@@ -301,12 +331,17 @@ units:SetScript("OnEvent", function(_, event, a1)
     elseif event == "UNIT_TARGET" then
         Sight(TARGET[a1] or a1)
         A.Tracking.Recount()
+    elseif event == "GROUP_ROSTER_UPDATE" then
+        -- A bigger team has more enemies to find: the slots, and the search again.
+        A.Log("group", A.TeamSize())
+        A.Frames.Dirty()
+        if R.Missing() > 0 then Search() end
     elseif event == "RAID_TARGET_UPDATE" then
         A.Tracking.Marks()
     end
 end)
 local TOKENS = { "UPDATE_BATTLEFIELD_SCORE", "NAME_PLATE_UNIT_ADDED", "PLAYER_TARGET_CHANGED", "PLAYER_FOCUS_CHANGED",
-    "UPDATE_MOUSEOVER_UNIT", "RAID_TARGET_UPDATE" }
+    "UPDATE_MOUSEOVER_UNIT", "RAID_TARGET_UPDATE", "GROUP_ROSTER_UPDATE" }
 
 -- A match begins and ends at a loading screen.
 local function Reset()
@@ -346,9 +381,8 @@ A.OnZone(function(fresh)
         if not over then
             R.AskScores()
             RequestArenaScoreInfo()
-            sweep = C_Timer.NewTicker(1, Sweep)
+            Search()
         end
-        Widen(not over)
     else
         units:UnregisterEvent("UNIT_TARGET")
         Widen(false)

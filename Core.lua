@@ -67,6 +67,7 @@ local function ReadZone(fresh)
     end
 end
 A.On("PLAYER_ENTERING_WORLD", function()
+    most = 0
     ReadZone(true)
     for _, at in ipairs({ 0.6, 2.1, 3.6 }) do C_Timer.After(at, function() ReadZone(false) end) end
 end)
@@ -81,10 +82,16 @@ function A.Token(name)
     return UnitTokenFromName(name, true)
         or (string.find(name, "-", 1, true) and UnitTokenFromName(A.StripRealm(name), true)) or nil
 end
--- How many stand on your side: the other team is as large.
+-- How many stand on your side: the other team is as large. The most seen since
+-- the loading screen: the group fills after it (seen in play 2026-11-30: "Enemies
+-- 1/1" in a 5v5, and the search stopped at the first enemy), and a teammate who
+-- leaves still had an opposite number.
+local most = 0
 function A.TeamSize()
     local raid = GetNumRaidMembers()
-    return raid > 0 and raid or GetNumPartyMembers() + 1
+    local n = raid > 0 and raid or GetNumPartyMembers() + 1
+    if n > most then most = n end
+    return most
 end
 -- One of your group, by GUID or token.
 function A.Ours(guid)
