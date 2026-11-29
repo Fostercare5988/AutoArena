@@ -134,7 +134,11 @@ local function Row(i)
     -- Shift-click: his name and class to your team; the preview's samples only to you.
     r:SetScript("OnClick", function()
         local e = r.entry
-        if not e then return end
+        if not e then
+            -- A guessed slot: a click selects him by name, should he be in view.
+            if r.guess and not IsShiftKeyDown() then A.Select(r.guess.name, r.guess.guid, GetMouseButtonClicked()) end
+            return
+        end
         if IsShiftKeyDown() then
             local class = e.class and (string.sub(e.class, 1, 1) .. string.lower(string.sub(e.class, 2)))
             local text = A.StripRealm(e.name) .. (class and " (" .. class .. ")" or "")
@@ -410,13 +414,16 @@ end
 
 -- A place for an enemy nobody has found yet: the frame shows the whole team from
 -- the start, and the slot fills where it stands.
-local function Blank(r)
-    r.entry, r.blank = nil, true
+-- guess: one of the last team's not found yet (Roster.lua), his name greyed with a "?".
+local function Blank(r, guess)
+    r.entry, r.blank, r.guess = nil, true, guess
     if r.bound then r.bound = nil; A.Bind(r, nil); A.Bind(r.castButton, nil) end
     r.health:SetValue(0)
     r.name:ClearAllPoints()
     r.name:SetPoint("LEFT", r, "LEFT", 6, 0)
-    r.name:SetText("|cff8c8c8c?|r")
+    local cc = guess and guess.class and RAID_CLASS_COLORS[guess.class]
+    r.name:SetText(not guess and "|cff8c8c8c?|r" or string.format("|cff%02x%02x%02x%s?|r",
+        cc and cc.r * 140 or 140, cc and cc.g * 140 or 140, cc and cc.b * 140 or 140, A.StripRealm(guess.name)))
     r.clock:SetEnabled(false)
     r.status:SetText("")
     r.count:SetText("")
@@ -462,9 +469,9 @@ function F.Draw()
     for i = 1, math.max(total, #main.rows) do
         local e, r = roster[i], main.rows[i]
         if i <= total and not r then r = Row(i); F.Layout() end
-        if r then r.entry = e end
+        if r then r.entry, r.guess = e, nil end
         if e then e.row = r; F.DrawRow(e); r:Show()
-        elseif r and i <= total then Blank(r); r:Show()
+        elseif r and i <= total then Blank(r, R.Guess(i - #roster)); r:Show()
         elseif r then r:Hide() end
     end
     main:SetHeight(18 + total * (db.height + GAP))

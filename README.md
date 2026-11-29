@@ -10,7 +10,9 @@ for OctoWoW (WoW 1.12.1). It was the arena part of AutoBG and has its own addon 
   pets that lead to their owner (named at once, even while he stays out of sight),
   your team's targets, UnitXP's enemy cycle and the game's own Tab. A name the
   scoreboard gives is matched to the player the moment he comes into view, and
-  the slots follow your group as it fills. Until the team is found your
+  the slots follow your group as it fills. The last team you met is remembered:
+  their names wait greyed in the empty slots ("Wtfer?") and each is found the
+  moment he comes into view; two strangers end the guess. Until the team is found your
   nameplate range is at its widest, 80 yards (nameplates see through the gates),
   and back to your own setting after. The
   arena scoreboard and the server's team list name the whole team (class and race)

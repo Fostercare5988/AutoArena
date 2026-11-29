@@ -32,11 +32,18 @@ local function Reregister()
     if not regTimer then regTimer = C_Timer.NewTimer(0, Register) end
 end
 
+-- The last team you met (below): a name of it confirms the guess; two others
+-- show it is another team, and the guess ends.
+local expect = { names = {}, strangers = 0 }
 local function Add(name)
     A.Log("named", name)
     local e = { name = name, hp = 1, class = classes[Key(name)] }
     roster[#roster + 1] = e
     byName[Key(name)] = e
+    if expect.list and not expect.names[Key(name)] then
+        expect.strangers = expect.strangers + 1
+        if expect.strangers >= 2 then expect.list = nil; A.Log("last", "another team") end
+    end
     A.Frames.Dirty()
     return e
 end
@@ -347,6 +354,51 @@ end)
 local TOKENS = { "UPDATE_BATTLEFIELD_SCORE", "NAME_PLATE_UNIT_ADDED", "PLAYER_TARGET_CHANGED", "PLAYER_FOCUS_CHANGED",
     "UPDATE_MOUSEOVER_UNIT", "RAID_TARGET_UPDATE", "GROUP_ROSTER_UPDATE" }
 
+-- The last team you met (db.lastFoes): arena queues often pair two teams again
+-- (the match logs, 2026-11-29: Believer, Brixxy and Qibby met three times; the
+-- player, 2026-11-30: a teammate said "same team" while AutoArena showed
+-- nothing). Their GUIDs are watched from the loading screen, so one of them
+-- coming into view is found with no plate or event (### UNIT_VISIBILITY_CHANGED,
+-- by GUID); the empty slots show their names as a guess ("Wtfer?").
+local watch = CreateFrame("Frame")
+watch:SetScript("OnEvent", function(_, _, guid, visible)
+    if visible and expect.list then Sight(guid, "last match") end
+end)
+local function Remember()
+    local list = {}
+    for _, e in ipairs(roster) do
+        if not e.sample then list[#list + 1] = { name = e.name, class = e.class, guid = e.guid } end
+    end
+    if #list > 0 then db.lastFoes = list end
+end
+local function Expect(on)
+    watch:UnregisterGUIDEvent("UNIT_VISIBILITY_CHANGED")
+    expect.list, expect.strangers = nil, 0
+    table.wipe(expect.names)
+    if not on or #db.lastFoes == 0 then return end
+    expect.list = db.lastFoes
+    local guids = {}
+    for _, f in ipairs(expect.list) do
+        expect.names[Key(f.name)] = true
+        if f.guid then guids[#guids + 1] = f.guid end
+    end
+    if #guids == 0 then return end
+    watch:RegisterGUIDEvent("UNIT_VISIBILITY_CHANGED", unpack(guids))
+    for _, g in ipairs(guids) do
+        if UnitIsVisible(g) then Sight(g, "last match") end
+    end
+end
+-- The k-th empty slot's guess: the last team's names not found yet, in order.
+function R.Guess(k)
+    if not expect.list or over then return nil end
+    for _, f in ipairs(expect.list) do
+        if not byName[Key(f.name)] then
+            k = k - 1
+            if k == 0 then return f end
+        end
+    end
+end
+
 -- A match begins and ends at a loading screen.
 local function Reset()
     for i = #roster, 1, -1 do A.Alerts.Undetect(roster[i]); A.Spells.Reset(roster[i]); roster[i] = nil end
@@ -363,13 +415,15 @@ A.OnZone(function(fresh)
     -- 2026-11-29: Preview in an arena showed nine rows, and its end would have
     -- wiped the real ones).
     if on and A.previewing then A.Preview(false) end
+    if fresh and setFor and not R.preview then Remember() end
     if fresh then Reset() elseif on == setFor then return end
     over = on and GetBattlefieldWinner() ~= nil
     -- A match already over is the one just left: the loading screen out still reads
     -- the arena's name for half a second (the match log, 2026-11-29: a "match" alone,
     -- over at 0.0 s, after each real one). Asking its scores then opened the game's
     -- score window, empty, in the open world (WorldStateFrame.lua:221, 354).
-    if on and not over and (fresh or setFor ~= on) then A.MatchStart() elseif not on then A.MatchEnd() end
+    if on and not over and (fresh or setFor ~= on) then A.MatchStart(); Expect(true)
+    elseif not on then A.MatchEnd(); Expect(false) end
     setFor = on
     if sweep then sweep:Cancel(); sweep = nil end
     ticks = 0
