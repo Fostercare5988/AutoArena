@@ -12,10 +12,11 @@ local S = {}
 A.Spells = S
 
 -- Mechanics by ID (### C_Spell.GetSpellMechanicByID's table): how strong the hold
--- is (the strongest shows), and its diminishing-returns group. UNVERIFIED on
--- OctoWoW, which publishes no rules: the groups of MaNGOS cores (polymorph, sap
--- and gouge share one), halved each time, immune after the third, 15 s after
--- the last one ends. Each group is learned in play (below).
+-- is (the strongest shows), and its diminishing-returns group. OctoWoW publishes
+-- no rules: the groups of MaNGOS cores (polymorph, sap and gouge share one),
+-- halved each time, immune after the third, 15 s after the last one ends, are
+-- measured in play (below) and shown only once proven: no guessing (the player,
+-- 2026-11-30: "I dont want ANY guessing to happen").
 local HOLD = {
     [25] = { 6 },                    -- invulnerable: Divine Shield, Ice Block
     [18] = { 5, "banish" }, [1] = { 5, "charm" },
@@ -68,13 +69,13 @@ end
 -- What the play taught about a group (db.dr[group] = { agreed, disagreed }): a
 -- hold that ran the shortened time agrees, one that outlasted it disagrees.
 -- Two agreements and none against: known. Two against and none for: the group
--- has no diminishing returns here. Else still a guess, shown with "~".
+-- has no diminishing returns here. Else unproven: measured, never shown.
 local function Rule(group)
     local t = db.dr[group]
     local yes, no = t and t[1] or 0, t and t[2] or 0
     if no >= 2 and yes == 0 then return "none" end
     if yes >= 2 and no == 0 then return "known" end
-    return "guess"
+    return "unproven"
 end
 S.Rule = Rule
 local function Learn(e, h, now)
@@ -115,7 +116,7 @@ function S.Aura(e, a, seen)
         h.level, h.full = st.level, full
         if st.wake then st.wake:Cancel(); st.wake = nil end
     end
-    local factor = h.level and Rule(h.group) ~= "none" and FACTOR[h.level] or 1
+    local factor = h.level and Rule(h.group) == "known" and FACTOR[h.level] or 1
     h.to = seen and a.expirationTime and a.expirationTime > 0 and a.expirationTime
         or full and now + full * factor or nil
     e.holds[a.auraInstanceID] = h
@@ -154,23 +155,15 @@ function S.Reset(e)
     e.cds = nil
 end
 
--- The groups to show, newest first: icon spell, label and the window's start.
--- out[i] = st; the label is made once per level and rule.
+-- The proven groups to show, newest first (out[i] = st), and each one's label.
 local LABEL = {}
-function S.Label(st, group)
-    local rule = Rule(group)
-    local key = st.level .. rule
-    if not LABEL[key] then
-        local n = math.min(st.level, 3)
-        LABEL[key] = NEXT_COLOR[n] .. NEXT[n] .. (rule == "guess" and "~" or "") .. "|r"
-    end
-    return LABEL[key]
-end
+for n = 1, 3 do LABEL[n] = NEXT_COLOR[n] .. NEXT[n] .. "|r" end
+function S.Label(st) return LABEL[math.min(st.level, 3)] end
 function S.Groups(e, out)
     for i = #out, 1, -1 do out[i] = nil end
     local now = GetTime()
     for group, st in pairs(e.dr or {}) do
-        if st.level > 0 and (st.active > 0 or st.resetAt and now < st.resetAt) and Rule(group) ~= "none" then
+        if st.level > 0 and (st.active > 0 or st.resetAt and now < st.resetAt) and (e.sample or Rule(group) == "known") then
             out[#out + 1] = st
             st.group = group
         end
