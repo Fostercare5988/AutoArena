@@ -50,9 +50,8 @@ local function Learn(e, guid)
 end
 
 -- The match is over once the game names a winner (GetBattlefieldWinner, as the
--- score window reads it, WorldStateFrame.lua:351). The group may be gone by then:
--- twice the match log (read 2026-11-28) shows a loading screen in the arena after
--- the end, alone, and the teammate named an enemy. Nobody new is taken in after it.
+-- score window reads it, WorldStateFrame.lua:351). The group may be gone by then,
+-- and the loading screen out still reads the arena (below): nobody new is taken in.
 local over
 
 -- A unit seen through a token or GUID: every player not of your group is an
@@ -279,9 +278,13 @@ local setFor
 A.OnZone(function(fresh)
     local on = A.zone.arena
     if fresh then Reset() elseif on == setFor then return end
-    if on and (fresh or setFor ~= on) then A.MatchStart() elseif not on then A.MatchEnd() end
-    setFor = on
     over = on and GetBattlefieldWinner() ~= nil
+    -- A match already over is the one just left: the loading screen out still reads
+    -- the arena's name for half a second (the match log, 2026-11-29: a "match" alone,
+    -- over at 0.0 s, after each real one). Asking its scores then opened the game's
+    -- score window, empty, in the open world (WorldStateFrame.lua:221, 354).
+    if on and not over and (fresh or setFor ~= on) then A.MatchStart() elseif not on then A.MatchEnd() end
+    setFor = on
     if sweep then sweep:Cancel(); sweep = nil end
     ticks = 0
     for _, ev in ipairs(TOKENS) do
@@ -293,9 +296,11 @@ A.OnZone(function(fresh)
     if on then
         units:RegisterUnitEvent("UNIT_TARGET", unpack(GROUP))
         if GetCVar("NP_EnableSpellGoEvents") ~= "1" then SetCVar("NP_EnableSpellGoEvents", "1") end
-        R.AskScores()
-        RequestArenaScoreInfo()
-        sweep = C_Timer.NewTicker(1, Sweep)
+        if not over then
+            R.AskScores()
+            RequestArenaScoreInfo()
+            sweep = C_Timer.NewTicker(1, Sweep)
+        end
     else
         units:UnregisterEvent("UNIT_TARGET")
     end
