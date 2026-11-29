@@ -40,18 +40,20 @@ T.LABEL = { STEALTH = "|cffc7b5ffSTEALTH|r", PROWL = "|cffd2c2ffPROWL|r", VANISH
 local function Draw(e) A.Alerts.Detect(e); A.Frames.DrawRow(e) end
 
 -- Where an enemy who can hide was last in view (### UnitPosition(unit), the
--- C_PlayerInfo one: SuperWoW's global has another shape). Kept a minute.
+-- C_PlayerInfo one: SuperWoW's global has another shape). Kept a minute. Only
+-- an enemy in view is read, and only the distance to it is used, so which axis
+-- comes first does not matter.
 local POS, LAST_FOR = C_PlayerInfo.UnitPosition, 60
 local function Spot(e, unit)
-    local y, x = POS(unit)
-    if y then e.lastX, e.lastY = x, y end
+    local x, y = POS(unit)
+    if x then e.lastX, e.lastY = x, y end
 end
 local InView
 -- The yards, a text written only when the whole yard changes; the yards to a
 -- hidden enemy's last spot.
 local function Range()
     local show = db.yards
-    local now, py, px = GetTime(), nil, nil
+    local now, px, py = GetTime(), nil, nil
     local aged = false
     for _, e in ipairs(roster) do
         if e.sample then
@@ -60,8 +62,8 @@ local function Range()
         elseif e.lastX and e.hiddenAt then
             local n
             if now - e.hiddenAt < LAST_FOR then
-                if not py then py, px = POS("player") end
-                if py then
+                if not px then px, py = POS("player") end
+                if px then
                     local dx, dy = px - e.lastX, py - e.lastY
                     n = math.floor(math.sqrt(dx * dx + dy * dy) + 0.5)
                 end
