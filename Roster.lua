@@ -89,6 +89,22 @@ function R.Owner(guid)
     Learn(e, guid, "owner")
 end
 
+-- A name with no GUID yet: his token while he is in view, else the game's memory of
+-- names (### C_PlayerCache.GetPlayerInfoByName: players near you or met this
+-- session, "Name-Realm" too). With his GUID his row follows him the moment he comes
+-- into view (### UNIT_VISIBILITY_CHANGED, by GUID), not at the next sighting (the
+-- match log, 2026-11-29: named at the gates, followed 15 to 31 s later).
+local function Find(e, how)
+    if e.guid then return end
+    local unit = A.Token(e.name)
+    if unit and UnitIsPlayer(unit) then return Sight(unit, how) end
+    local _, class, _, race, _, _, _, guid = C_PlayerCache.GetPlayerInfoByName(e.name)
+    if guid and not byGUID[guid] and not A.Ours(guid) then
+        e.class, e.race = e.class or class, e.race or race
+        Learn(e, guid, "name memory")
+    end
+end
+
 -- 1. The scoreboard ---------------------------------------------------------------
 -- The window's tabs filter the list by faction (WorldStateFrame.lua:650): every row is asked for.
 function R.AskScores()
@@ -109,11 +125,7 @@ local function ReadScores()
             if Key(name) ~= me and not A.InGroup(name) then
                 local e = byName[Key(name)] or Add(name)
                 e.class, e.race = classes[Key(name)] or e.class, e.race or race
-                -- In view already: his GUID, so the row follows him.
-                if not e.guid then
-                    local unit = A.Token(name)
-                    if unit and UnitIsPlayer(unit) then Sight(unit, "scores") end
-                end
+                Find(e, "scores")
             end
         end
     end
@@ -136,7 +148,7 @@ local function Scoreboard(msg)
     if not mine then return end
     for item in string.gmatch(list, "[^:]+") do
         local name, team = string.match(item, "^([^|]+)|([^|]*)")
-        if name and team ~= mine and not A.InGroup(name) and not byName[Key(name)] then Add(name) end
+        if name and team ~= mine and not A.InGroup(name) and not byName[Key(name)] then Find(Add(name), "server") end
     end
 end
 
@@ -175,12 +187,7 @@ function R.Missing()
     return n + math.max(0, A.TeamSize() - #roster)
 end
 local function Resolve()
-    for _, e in ipairs(roster) do
-        if not e.guid then
-            local unit = A.Token(e.name)
-            if unit and UnitIsPlayer(unit) then Sight(unit) end
-        end
-    end
+    for _, e in ipairs(roster) do Find(e) end
     A.Pets.Resolve()
 end
 
@@ -296,12 +303,10 @@ units:SetScript("OnEvent", function(_, event, a1)
         A.Tracking.Recount()
     elseif event == "RAID_TARGET_UPDATE" then
         A.Tracking.Marks()
-    elseif event == "PLAYER_IN_COMBAT_CHANGED" then
-        A.Frames.Lock(a1)
     end
 end)
 local TOKENS = { "UPDATE_BATTLEFIELD_SCORE", "NAME_PLATE_UNIT_ADDED", "PLAYER_TARGET_CHANGED", "PLAYER_FOCUS_CHANGED",
-    "UPDATE_MOUSEOVER_UNIT", "RAID_TARGET_UPDATE", "PLAYER_IN_COMBAT_CHANGED" }
+    "UPDATE_MOUSEOVER_UNIT", "RAID_TARGET_UPDATE" }
 
 -- A match begins and ends at a loading screen.
 local function Reset()
@@ -315,6 +320,10 @@ end
 local setFor
 A.OnZone(function(fresh)
     local on = A.zone.arena
+    -- The samples never share the frame with a real match (seen in play
+    -- 2026-11-29: Preview in an arena showed nine rows, and its end would have
+    -- wiped the real ones).
+    if on and A.previewing then A.Preview(false) end
     if fresh then Reset() elseif on == setFor then return end
     over = on and GetBattlefieldWinner() ~= nil
     -- A match already over is the one just left: the loading screen out still reads

@@ -65,7 +65,7 @@ end
 local main = CreateFrame("Frame", "AutoArena_Frame", UIParent)
 main:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -260, -200)
 main:SetHeight(18)
-A.Movable(main)
+A.Movable(main, true) -- a click in a fight never drags it
 main.title = A.Text(main, 13)
 main.title:SetPoint("TOPLEFT", main, "TOPLEFT", 0, 0)
 main.rows = {}
@@ -77,7 +77,7 @@ local function Row(i)
     local r = CreateFrame("Button", nil, main)
     A.UnitButton(r)
     r:RegisterForDrag("LeftButton")
-    r:SetScript("OnDragStart", function() if not main.locked then main:StartMoving() end end)
+    r:SetScript("OnDragStart", function() main:GetScript("OnDragStart")(main) end)
     r:SetScript("OnDragStop", function() main:StopMovingOrSizing() end)
     -- A unit button's click with no verb of its own reaches this with no arguments
     -- (ClassicAPI's chained OnClick; seen in play 2026-11-23): the frame from the
@@ -228,7 +228,9 @@ function F.DrawRow(e)
         r.clock:SetEnabled(true)
     else
         r.clock:SetEnabled(false)
-        if not (e.dead or e.feign or hidden) then r.pct = PCT[math.floor(e.hp * 100 + 0.5)] end
+        -- Never in view yet: no health is known, so no percent is shown.
+        local unseen = not (e.visible or e.hiddenAt or e.sample)
+        if not (e.dead or e.feign or hidden or unseen) then r.pct = PCT[math.floor(e.hp * 100 + 0.5)] end
         r.status:SetText(e.dead and "DEAD" or e.feign and "|cffffd100FEIGN|r" or hidden and (T.LABEL[e.stealth] or e.stealth)
             or r.pct or "")
     end
@@ -341,5 +343,3 @@ end
 function F.Dirty()
     if not dirty then dirty = C_Timer.NewTimer(0, F.Draw) end
 end
--- The title drags only out of combat.
-function F.Lock(inCombat) main.locked = inCombat and true or nil end

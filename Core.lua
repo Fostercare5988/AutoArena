@@ -142,13 +142,18 @@ function A.Select(name, guid, button)
 end
 
 -- A movable frame of ours, named so the client keeps its place (KP-66: nothing
--- reads its position at login). Dragged with the left button.
-function A.Movable(f)
+-- reads its position at login). Dragged with the left button; with `still`, only
+-- out of combat, asked the moment the drag starts (a lock kept by events stayed
+-- shut after a match left in combat, 2026-11-29: "I couldnt move the enemyframes").
+function A.Movable(f, still)
     f:SetMovable(true)
     f:SetClampedToScreen(true)
     f:EnableMouse(true)
     f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", function(self) if not self.locked then self:StartMoving() end end)
+    f:SetScript("OnDragStart", function(self)
+        if still and UnitAffectingCombat("player") then return end
+        self:StartMoving()
+    end)
     f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
 end
 A.GLOSS = "Interface\\AddOns\\AutoArena\\Textures\\Gloss"

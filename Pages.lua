@@ -5,8 +5,12 @@ local _, A = ...
 local db = A.db
 
 -- The preview: the frame with samples, to drag; it ends when the window closes.
+-- In an arena the real frame is there to drag (out of combat): no samples.
 function A.Preview(on)
     if A.previewing == on then return end
+    if on and A.zone.arena then
+        return A.Print("In an arena drag the enemy frame itself, out of combat.")
+    end
     A.previewing = on
     A.Roster.Preview(on)
 end
