@@ -20,6 +20,36 @@ local TIMED = { [3680] = 15, [11392] = 18, [4079] = 10 }
 -- in view; his aura often does not, as he leaves view the same moment.
 local HIDES = { [1856] = "VANISH", [1857] = "VANISH" }
 for id, label in pairs(STEALTH) do HIDES[id] = label end
+-- Any other spell whose aura is stealth or invisibility hides him too, read from
+-- the client's spell data (### C_Spell.GetSpellEffectInfo, auraName), so every
+-- rank and the server's own spells count (OctoWoW's Spiritwalk racial: 12 s
+-- invisible; the player, 2026-11-30: "when I find stealthers or invis or prowl
+-- targets, nothing happens"). A passive is no hiding (### C_Spell.IsSpellPassive).
+-- UNVERIFIED: aura codes 16 (stealth) and 18 (invisibility), the standard
+-- numbering that ClassicAPI's own example follows (29: a stat).
+local hidesBy = {}
+local function Hides(spell)
+    if not spell then return nil end
+    if HIDES[spell] then return HIDES[spell] end
+    if hidesBy[spell] == nil then
+        hidesBy[spell] = false
+        if not C_Spell.IsSpellPassive(spell) then
+            for _, fx in ipairs(C_Spell.GetSpellEffectInfo(spell) or {}) do
+                if fx.auraName == 16 then hidesBy[spell] = "STEALTH" elseif fx.auraName == 18 then hidesBy[spell] = "INVIS" end
+            end
+        end
+    end
+    return hidesBy[spell] or nil
+end
+-- How long a hiding lasts when its end is not seen: the table's, else an
+-- invisibility's own time (NamPower GetSpellDuration, base).
+local function Timed(spell, label)
+    if TIMED[spell] then return TIMED[spell] end
+    if label == "INVIS" then
+        local ms = GetSpellDuration(spell, 1)
+        return ms and ms > 0 and ms / 1000 or nil
+    end
+end
 -- The PvP trinket (52317 Insignia, all crowd control) and the Immune effects: 3 min (confirmed in play).
 local TRINKET = { [52317] = true, [5579] = true, [23273] = true, [23274] = true, [23276] = true, [23277] = true }
 -- Racials and their cooldowns (octowow.st/db ?spells=-4, 2026-11-14), by race.
@@ -34,7 +64,8 @@ A.RACIALS = { { "Human", "Perception", 20600 }, { "Dwarf", "Stoneform", 20594 },
 T.RACIAL_KEY = { [26296] = "Troll", [26297] = "Troll" }
 for _, r in ipairs(A.RACIALS) do T.RACIAL_KEY[r[3]] = r[1] end
 T.LABEL = { STEALTH = "|cffc7b5ffSTEALTH|r", PROWL = "|cffd2c2ffPROWL|r", VANISH = "|cffd2c2ffVANISH|r",
-    MELD = "|cffc7b5ffMELD|r", ["INVIS POT"] = "|cff00ffffINVIS POT|r", CLOAK = "|cff00ffffCLOAK|r" }
+    MELD = "|cffc7b5ffMELD|r", ["INVIS POT"] = "|cff00ffffINVIS POT|r", CLOAK = "|cff00ffffCLOAK|r",
+    INVIS = "|cff00ffffINVIS|r" }
 
 -- Every change of his stealth, view or death is drawn: the stealth card's look.
 local function Draw(e) A.Alerts.Detect(e); A.Frames.DrawRow(e) end
@@ -136,6 +167,7 @@ end
 
 -- Stealth ----------------------------------------------------------------------
 local function Stealth(e, label, id, seconds, spell)
+    if e.stealth ~= label then A.Log("stealth", e.name .. " " .. label .. " " .. tostring(spell) .. (e.visible and ", in view" or "")) end
     e.stealth, e.stealthID, e.stealthSpell, e.stealthSeen = label, id, spell or e.stealthSpell, GetTime()
     if e.stealthTimer then e.stealthTimer:Cancel(); e.stealthTimer = nil end
     if seconds then
@@ -147,11 +179,11 @@ end
 -- The combat events' word that a known enemy hid (Roster.lua), in view or not.
 function T.Hid(guid, spell)
     local e = byGUID[guid]
-    local label = e and not e.dead and HIDES[spell]
+    local label = e and not e.dead and Hides(spell)
     if not label then return end
     -- Already so: the cast, the aura and the event are one stealth.
     if e.stealth == label and e.stealthSeen and GetTime() - e.stealthSeen < 2 then return end
-    Stealth(e, label, e.stealthID, TIMED[spell], spell)
+    Stealth(e, label, e.stealthID, Timed(spell, label), spell)
 end
 -- A hidden enemy who acts on one of you (Roster.lua): he is there now.
 function T.Spotted(e, unit)
@@ -182,13 +214,20 @@ local function AllAuras(e)
         for i = 1, slots.n or #slots do
             local a = C_UnitAuras.GetAuraDataBySlot(e.guid, slots[i])
             if a then
-                if STEALTH[a.spellId] then found = a end
+                if Hides(a.spellId) then found = a end
                 A.Spells.Aura(e, a, true)
             end
         end
     end
-    if found then Stealth(e, STEALTH[found.spellId], found.auraInstanceID, TIMED[found.spellId], found.spellId)
-    elseif e.stealth then Unstealth(e) end
+    if found then
+        local label = Hides(found.spellId)
+        Stealth(e, label, found.auraInstanceID, Timed(found.spellId, label), found.spellId)
+    elseif e.stealth then
+        -- In view with no hiding aura listed: the log tells whether the game lists
+        -- a seen stealther's aura at all.
+        if e.visible then A.Log("stealth", e.name .. " in view, no stealth aura listed") end
+        Unstealth(e)
+    end
 end
 local buf = {}
 local function Auras(e, info)
@@ -197,7 +236,8 @@ local function Auras(e, info)
     for i = 1, added and #added or 0 do
         local a = C_UnitAuras.GetAuraDataByAuraInstanceID(e.guid, added[i], buf)
         if a then
-            if STEALTH[a.spellId] then Stealth(e, STEALTH[a.spellId], added[i], TIMED[a.spellId], a.spellId) end
+            local label = Hides(a.spellId)
+            if label then Stealth(e, label, added[i], Timed(a.spellId, label), a.spellId) end
             if TRINKET[a.spellId] then Trinket(e) end
             A.Alerts.Aura(e, a)
             A.Spells.Aura(e, a)
@@ -261,7 +301,8 @@ local HANDLE = {
     UNIT_SPELLCAST_INTERRUPTED = StopCast,
     UNIT_SPELLCAST_CHANNEL_STOP = StopCast,
     UNIT_SPELLCAST_SUCCEEDED = function(e, _, spell)
-        if HIDES[spell] then Stealth(e, HIDES[spell], e.stealthID, TIMED[spell], spell) end
+        local label = Hides(spell)
+        if label then Stealth(e, label, e.stealthID, Timed(spell, label), spell) end
         if TRINKET[spell] then Trinket(e) end
         if T.RACIAL[spell] then e.racial, e.racialAt = spell, GetTime(); Draw(e) end
         if not (TRINKET[spell] or T.RACIAL[spell]) then A.Spells.Cast(e, spell) end

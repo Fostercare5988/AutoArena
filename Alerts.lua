@@ -23,8 +23,9 @@ local function Quiet(key)
     if warnedAt[key] and now - warnedAt[key] < 3 then return true end
     warnedAt[key] = now
 end
+-- The card shows the hiding spell's own icon; these when it is not known.
 local STEALTH_ICON = { STEALTH = "Ability_Stealth", VANISH = "Ability_Vanish", PROWL = "Ability_Ambush",
-    MELD = "Ability_Ambush", ["INVIS POT"] = "INV_Potion_25", CLOAK = "INV_Misc_Cape_18" }
+    MELD = "Ability_Ambush", ["INVIS POT"] = "INV_Potion_25", CLOAK = "INV_Misc_Cape_18", INVIS = "INV_Potion_25" }
 local function Colored(name, class)
     local cc = class and RAID_CLASS_COLORS[class]
     return (cc and string.format("|cff%02x%02x%02x", cc.r * 255, cc.g * 255, cc.b * 255) or "") .. A.StripRealm(name) .. "|r"
@@ -38,7 +39,8 @@ local function Hold(e)
     onCard = e
     if not e then return card:Hide() end
     e.onCardAs = e.stealth
-    card:Warn("|cffff4040" .. e.stealth .. "|r", Line(e), "Interface\\Icons\\" .. (STEALTH_ICON[e.stealth] or "Ability_Stealth"),
+    local icon = e.stealthSpell and select(3, GetSpellInfo(e.stealthSpell))
+    card:Warn("|cffff4040" .. e.stealth .. "|r", Line(e), icon or "Interface\\Icons\\" .. (STEALTH_ICON[e.stealth] or "Ability_Stealth"),
         e.name, e.guid, A.StripRealm(e.name) .. " is stealthed near me", true)
     -- Sap on click, a Rogue's choice (the player, 2026-11-27: off by default, as
     -- other classes cannot Sap): cast on his GUID, your target kept
@@ -66,6 +68,7 @@ function AL.Detect(e)
     end
     e.detected = on
     if on then
+        A.Log("card", e.name .. " " .. e.stealth)
         seen[#seen + 1] = e
         -- An ambush card on screen keeps its 4.5 s; this one follows it (card.after).
         if not card.timer then Hold(e) end
