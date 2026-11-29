@@ -61,5 +61,7 @@ drag the enemy frame itself (out of combat).
 
 The crossed swords on the minimap: **click** to switch the enemy frame, the preview, the warning sounds and the callouts; **right-click** for the settings; **drag** to move it. The settings can hide it.
 
+Key Bindings > AutoArena: a key to target or focus enemy 1 to 5.
+
 `/aa sap` casts Sap on the enemy on the stealth card, your target kept. A macro
 with `/aa sap` and `/abg sap` (AutoBG) on one key works everywhere.

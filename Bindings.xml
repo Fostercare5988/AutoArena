@@ -1,0 +1,12 @@
+<Bindings>
+    <Binding name="AUTOARENA_TARGET1" header="AUTOARENA">AutoArena.Bind(1)</Binding>
+    <Binding name="AUTOARENA_TARGET2">AutoArena.Bind(2)</Binding>
+    <Binding name="AUTOARENA_TARGET3">AutoArena.Bind(3)</Binding>
+    <Binding name="AUTOARENA_TARGET4">AutoArena.Bind(4)</Binding>
+    <Binding name="AUTOARENA_TARGET5">AutoArena.Bind(5)</Binding>
+    <Binding name="AUTOARENA_FOCUS1">AutoArena.Bind(1, true)</Binding>
+    <Binding name="AUTOARENA_FOCUS2">AutoArena.Bind(2, true)</Binding>
+    <Binding name="AUTOARENA_FOCUS3">AutoArena.Bind(3, true)</Binding>
+    <Binding name="AUTOARENA_FOCUS4">AutoArena.Bind(4, true)</Binding>
+    <Binding name="AUTOARENA_FOCUS5">AutoArena.Bind(5, true)</Binding>
+</Bindings>

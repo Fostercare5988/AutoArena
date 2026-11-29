@@ -466,3 +466,15 @@ end
 function F.Dirty()
     if not dirty then dirty = C_Timer.NewTimer(0, F.Draw) end
 end
+
+-- Key bindings (Bindings.xml, Key Bindings > AutoArena): target or focus enemy N,
+-- as a left or right click on his row does; a row still a "?" does nothing.
+BINDING_HEADER_AUTOARENA = "AutoArena"
+for i = 1, 5 do
+    _G["BINDING_NAME_AUTOARENA_TARGET" .. i] = "Target enemy " .. i
+    _G["BINDING_NAME_AUTOARENA_FOCUS" .. i] = "Focus enemy " .. i
+end
+AutoArena = { Bind = function(i, focus)
+    local r = main.rows[i]
+    if r and r.entry and r:IsShown() then r:Click(focus and "RightButton" or "LeftButton") end
+end }
