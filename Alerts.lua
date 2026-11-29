@@ -196,9 +196,11 @@ watch:SetScript("OnEvent", function(_, event, guid)
     if event ~= "UNIT_HEALTH" then Name(r, r.pet) end
 end)
 -- An owner the client does not have as a unit yet (his totem or pet is in view,
--- he is not): his GUID waits, and the sweep looks again.
+-- he is not): his row comes from the name cache now (R.Owner), and the sweep
+-- looks again until he is in view (his race, on a cache miss his name).
 local function Owner(owner)
-    if UnitExists(owner) then R.Sight(owner) else pending[owner] = true end
+    if UnitExists(owner) then R.Sight(owner, "owner") else pending[owner] = true end
+    R.Owner(owner)
 end
 -- A pet or totem seen (plate, target, mouseover, an aura it cast): a totem names its
 -- shaman (### UnitOwnerGUID: "pet/guardian/totem"), a pet gets a row; either way
@@ -217,7 +219,8 @@ end
 function P.Resolve()
     local found
     for owner in pairs(pending) do
-        if UnitExists(owner) then pending[owner], found = nil, true; R.Sight(owner) end
+        if UnitExists(owner) then pending[owner], found = nil, true; R.Sight(owner, "owner")
+        else R.Owner(owner) end
     end
     if found then Draw() end
 end

@@ -40,10 +40,11 @@ local function Add(name)
     A.Frames.Dirty()
     return e
 end
-local function Learn(e, guid)
+-- how: where he was found (a unit token, "event", "owner", "cycle"), for the match log.
+local function Learn(e, guid, how)
     if e.guid then byGUID[e.guid] = nil end
     e.guid, byGUID[guid] = guid, e
-    A.Log("id", e.name .. " attackable " .. (UnitCanAttack("player", guid) and "yes" or "no"))
+    A.Log("id", e.name .. " via " .. tostring(how) .. ", attackable " .. (UnitCanAttack("player", guid) and "yes" or "no"))
     A.Tracking.Learned(e)
     Reregister()
     A.Frames.Dirty()
@@ -57,19 +58,36 @@ local over
 -- A unit seen through a token or GUID: every player not of your group is an
 -- enemy in an arena, attackable or not (behind the gates the other team is not
 -- hostile yet, 2026-11-24). Totems and pets lead to their owner.
+local function Enemy(name)
+    return name and name ~= UNKNOWNOBJECT and not A.InGroup(name) and Key(name) ~= Key(UnitName("player"))
+end
 local Sight
-Sight = function(unit)
+Sight = function(unit, how)
     if over or not UnitExists(unit) then return end
     if not UnitIsPlayer(unit) then return A.Pets.Sight(unit) end
     local name = UnitName(unit)
-    if not name or name == UNKNOWNOBJECT or A.InGroup(name) or Key(name) == Key(UnitName("player")) then return end
+    if not Enemy(name) then return end
     local e = byName[Key(name)] or Add(name)
     e.class = e.class or select(2, UnitClass(unit))
     e.race = e.race or select(2, UnitRace(unit))
     local guid = UnitGUID(unit)
-    if guid and e.guid ~= guid then Learn(e, guid) end
+    if guid and e.guid ~= guid then Learn(e, guid, how or (string.find(unit, "^0x") and "event" or unit)) end
 end
 R.Sight = Sight
+
+-- The owner of a pet or totem in view, he himself not (seen in play 2026-11-29:
+-- before the gates two pet rows named Semersby and Qibby while their rows stayed
+-- "?"). The game's name cache knows him by GUID out of view (### GetPlayerInfoByGUID):
+-- his row has his name, class and race now and follows his GUID.
+function R.Owner(guid)
+    if over or byGUID[guid] then return end
+    local _, class, _, race, _, name, realm = GetPlayerInfoByGUID(guid)
+    -- A teammate from another realm is in your group as "Name-Realm" (A.InGroup tries both).
+    if not Enemy(name and realm and realm ~= "" and name .. "-" .. realm or name) then return end
+    local e = byName[Key(name)] or Add(name)
+    e.class, e.race = e.class or class, e.race or race
+    Learn(e, guid, "owner")
+end
 
 -- 1. The scoreboard ---------------------------------------------------------------
 -- The window's tabs filter the list by faction (WorldStateFrame.lua:650): every row is asked for.
@@ -90,11 +108,11 @@ local function ReadScores()
             classes[Key(name)] = class and string.upper(class) or nil
             if Key(name) ~= me and not A.InGroup(name) then
                 local e = byName[Key(name)] or Add(name)
-                e.class, e.race = classes[Key(name)], e.race or race
+                e.class, e.race = classes[Key(name)] or e.class, e.race or race
                 -- In view already: his GUID, so the row follows him.
                 if not e.guid then
                     local unit = A.Token(name)
-                    if unit and UnitIsPlayer(unit) then Sight(unit) end
+                    if unit and UnitIsPlayer(unit) then Sight(unit, "scores") end
                 end
             end
         end
@@ -126,11 +144,11 @@ end
 -- Every player a combat or aura event names (NamPower EVENTS.md): looked at once.
 -- A dead one is looked at again alive.
 local known = {}
-local function Named(guid)
+local function Named(guid, how)
     if not guid or known[guid] or not string.find(guid, "^0x00000000") then return end
     if byGUID[guid] then known[guid] = true; return end
     if not (UnitExists(guid) and UnitIsPlayer(guid)) or UnitIsDeadOrGhost(guid) then return end
-    if not A.Ours(guid) then Sight(guid) end
+    if not A.Ours(guid) then Sight(guid, how) end
     known[guid] = true
 end
 -- A caster that is no player: a totem pulsing its buff, a pet. Only a caster that is
@@ -143,7 +161,7 @@ end
 -- The nameplates already up (### C_NamePlate.GetNamePlateGUIDs), whoever draws them.
 local function Plates()
     for _, guid in ipairs(C_NamePlate.GetNamePlateGUIDs()) do
-        Named(guid)
+        Named(guid, "plate")
         Creature(guid)
     end
 end
@@ -170,9 +188,29 @@ end
 -- enemy cycle (dllmain.cpp:170) moves your target, so it runs only while you have
 -- none and a slot of the team has no GUID; after 20 s every third second.
 local sweep, ticks = nil, 0
+-- The nameplates need no line of sight: through the gates they are the widest net
+-- (### NAME_PLATE_UNIT_ADDED, ### C_NamePlate.GetNamePlateGUIDs). While the sweep
+-- runs, SuperWoW's NameplateRange (10 to 80 yards, its Features.md) is at 80; it is
+-- put back when the team is found or you leave, and at the next login should the
+-- game close in between (db.plateRange, Core.lua). UNVERIFIED: that the other team
+-- has plates behind the gates (attackable then, the match log) and that 80 yards
+-- reaches across. Only plates the player has switched on are drawn.
+local function Widen(on)
+    if on and not db.plateRange then
+        local range = GetCVar("NameplateRange")
+        if not tonumber(range) or tonumber(range) >= 80 then return end
+        db.plateRange = range
+        SetCVar("NameplateRange", "80")
+        A.Log("plates", "range " .. range .. " to 80")
+    elseif not on and db.plateRange then
+        SetCVar("NameplateRange", db.plateRange)
+        db.plateRange = nil
+    end
+end
 local function Sweep()
     if not A.zone.arena or over or R.Missing() == 0 then
         if sweep then sweep:Cancel(); sweep = nil end
+        Widen(false)
         return
     end
     ticks = ticks + 1
@@ -192,7 +230,7 @@ local function Sweep()
         local guid = UnitGUID("target")
         if guid == first then break end
         first = first or guid
-        Sight("target")
+        Sight("target", "cycle")
         if R.Missing() == 0 then break end
     end
     ClearTarget()
@@ -301,8 +339,10 @@ A.OnZone(function(fresh)
             RequestArenaScoreInfo()
             sweep = C_Timer.NewTicker(1, Sweep)
         end
+        Widen(not over)
     else
         units:UnregisterEvent("UNIT_TARGET")
+        Widen(false)
     end
     Register()
     A.Tracking.InView()

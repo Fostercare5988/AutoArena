@@ -7,7 +7,10 @@ for OctoWoW (WoW 1.12.1). It was the arena part of AutoBG and has its own addon 
 
 - **Finds the other team.** Every way the game names a player is watched from the
   loading screen: nameplates already up, every combat and aura event, totems and
-  pets that lead to their owner, your team's targets, UnitXP's enemy cycle. The
+  pets that lead to their owner (named at once, even while he stays out of sight),
+  your team's targets, UnitXP's enemy cycle. Until the team is found your
+  nameplate range is at its widest, 80 yards (nameplates see through the gates),
+  and back to your own setting after. The
   arena scoreboard and the server's team list name the whole team (class and race)
   the moment the gates open. A slot shows "?" until its enemy is found; after the
   match nobody new is added.
@@ -31,9 +34,9 @@ for OctoWoW (WoW 1.12.1). It was the arena part of AutoBG and has its own addon 
 
 ## DLLs it calls
 
-ClassicAPI (GUID events, unit tokens by name, auras, settings window), NamPower
+ClassicAPI (GUID events, unit tokens by name, the name cache, auras, settings window), NamPower
 (`SPELL_GO_OTHER`, `BUFF_ADDED_OTHER`, `AURA_CAST_ON_OTHER` and the others),
-UnitXP (the enemy cycle, line of sight).
+UnitXP (the enemy cycle, line of sight), SuperWoW (the nameplate range).
 
 ## Install
 

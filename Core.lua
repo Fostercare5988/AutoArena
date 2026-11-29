@@ -15,6 +15,8 @@ A.DEFAULTS = { show = true, hideRealm = false, yards = true, width = 200, height
     minimap = true, minimapAngle = 270 } -- 1.1.0: the minimap button and the angle it was dragged to
 local TABLES = { racials = true, arenaLog = true }
 
+-- A nameplate range a match left raised, the game closed before it ended (Roster.lua's Widen).
+if db.plateRange then SetCVar("NameplateRange", db.plateRange); db.plateRange = nil end
 -- One sweep clears every key nothing owns (KNOWN_PATTERNS KP-64); the page is
 -- registered after the features start, so the defaults are filled now.
 for key in pairs(db) do
