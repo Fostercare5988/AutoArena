@@ -131,9 +131,17 @@ local function Row(i)
     -- A unit button's click with no verb of its own reaches this with no arguments
     -- (ClassicAPI's chained OnClick; seen in play 2026-11-23): the frame from the
     -- closure, the button from GetMouseButtonClicked.
+    -- Shift-click: his name and class to your team; the preview's samples only to you.
     r:SetScript("OnClick", function()
         local e = r.entry
-        if e and not e.guid then A.Select(e.name, nil, GetMouseButtonClicked()) end
+        if not e then return end
+        if IsShiftKeyDown() then
+            local class = e.class and (string.sub(e.class, 1, 1) .. string.lower(string.sub(e.class, 2)))
+            local text = A.StripRealm(e.name) .. (class and " (" .. class .. ")" or "")
+            if e.sample then A.Print(text) else A.Announce(text) end
+        elseif not e.guid then
+            A.Select(e.name, nil, GetMouseButtonClicked())
+        end
     end)
     r.edge = r:CreateTexture(nil, "BACKGROUND")
     r.edge:SetPoint("TOPLEFT", r, "TOPLEFT", -2, 2)

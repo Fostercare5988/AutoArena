@@ -32,6 +32,13 @@ end
 
 function A.Print(text) DEFAULT_CHAT_FRAME:AddMessage("|cffff9e38AutoArena|r " .. text) end
 function A.StripRealm(name) return (string.gsub(name, "%-.*$", "")) end
+-- A line to your team: the battleground chat in an arena (the player, 2026-11-30:
+-- "announce the name and class to BG chat"), else your raid or party, else to you.
+function A.Announce(text)
+    local channel = A.zone.arena and "BATTLEGROUND" or GetNumRaidMembers() > 0 and "RAID"
+        or GetNumPartyMembers() > 0 and "PARTY"
+    if channel then SendChatMessage(text, channel) else A.Print(text) end
+end
 
 -- Events the modules share. One listener's error does not stop the others.
 local hub, lists = CreateFrame("Frame"), {}

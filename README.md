@@ -20,7 +20,8 @@ for OctoWoW (WoW 1.12.1). It was the arena part of AutoBG and has its own addon 
   class-coloured health, mana/rage/energy, cast bar (orange cast, blue channel, grey
   uninterruptible), PvP trinket and racial with their cooldowns, raid icon, gold
   border on your target and blue on your focus, how many of your group target him,
-  distance with line of sight. Left click targets, right click focuses.
+  distance with line of sight. Left click targets, right click focuses,
+  Shift-click tells your team his name and class in battleground chat.
 - **Who he targets:** "> YOU" in red on his row, or your teammate's name; the
   title counts how many target you.
 - **Crowd control on his row:** the stun, fear, polymorph, silence or root he is
