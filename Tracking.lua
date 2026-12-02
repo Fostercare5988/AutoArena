@@ -206,10 +206,11 @@ local function Trinket(e)
 end
 -- Coming into view: the auras read once, the stealth and what holds him.
 local slots, buf = {}, {} -- buf: one aura table, filled at each read
+local FILTERS = { "HELPFUL", "HARMFUL" }
 local function AllAuras(e)
     local found, instance
     A.Spells.Clear(e)
-    for _, filter in ipairs({ "HELPFUL", "HARMFUL" }) do
+    for _, filter in ipairs(FILTERS) do
         C_UnitAuras.GetAuraSlots(e.guid, filter, nil, nil, slots)
         for i = 1, slots.n or #slots do
             local a = C_UnitAuras.GetAuraDataBySlot(e.guid, slots[i], buf)
@@ -350,9 +351,17 @@ end
 function T.Recount()
     if not countTimer then countTimer = C_Timer.NewTimer(0, Count) end
 end
+-- Your target or focus changed: only the borders that change are drawn (a sweep
+-- look moves your target up to 15 times).
+local function Edge(g)
+    local e = g and byGUID[g]
+    if e then A.Frames.Edge(e) end
+end
 function T.Selection()
+    local target, focus = T.target, T.focus
     T.target, T.focus = UnitGUID("target"), UnitGUID("focus")
-    for _, e in ipairs(roster) do Draw(e) end
+    if target ~= T.target then Edge(target); Edge(T.target) end
+    if focus ~= T.focus then Edge(focus); Edge(T.focus) end
     T.Recount()
 end
 function T.Marks()

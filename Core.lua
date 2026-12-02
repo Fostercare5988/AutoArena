@@ -254,11 +254,11 @@ function A.WatchDistance(fn)
         ticker = nil
     end
 end
--- A group unit with no known distance also gives (0, true), so a 0 counts only for
--- a unit in view: you, or one at your feet (### UnitDistanceSquared(unit)).
+-- The yards to an enemy, nil out of view: for a unit not of your group the
+-- second answer is true only in view, so a 0 is one at your feet (### UnitDistanceSquared(unit)).
 function A.Yards(unit)
-    local d, known = UnitDistanceSquared(unit)
-    if known and (d > 0 or UnitIsVisible(unit)) then return math.sqrt(d) end
+    local d, inView = UnitDistanceSquared(unit)
+    if inView then return math.sqrt(d) end
 end
 -- "24 yd" in green to 30, gold to 60, orange beyond; each text made once. Grey when
 -- a wall or hill is between you (line of sight, as the Nampower Spy colours it).

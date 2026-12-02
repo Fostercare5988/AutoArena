@@ -147,57 +147,64 @@ function S.Clear(e)
     if e.holds then table.wipe(e.holds) end
     e.hold = nil
 end
+local EMPTY = {}
 function S.Reset(e)
     S.Clear(e)
-    for _, st in pairs(e.dr or {}) do if st.wake then st.wake:Cancel() end end
+    for _, st in pairs(e.dr or EMPTY) do if st.wake then st.wake:Cancel() end end
     e.dr = nil
     if e.cdWake then e.cdWake:Cancel(); e.cdWake = nil end
     e.cds = nil
 end
 
 -- The proven groups to show, newest first (out[i] = st), and each one's label.
+-- Asked at every redraw of a row: no table or function is made.
 local LABEL = {}
 for n = 1, 3 do LABEL[n] = NEXT_COLOR[n] .. NEXT[n] .. "|r" end
 function S.Label(st) return LABEL[math.min(st.level, 3)] end
+local function Newest(a, b) return (a.resetAt or 1e9) > (b.resetAt or 1e9) end
 function S.Groups(e, out)
     for i = #out, 1, -1 do out[i] = nil end
     local now = GetTime()
-    for group, st in pairs(e.dr or {}) do
+    for group, st in pairs(e.dr or EMPTY) do
         if st.level > 0 and (st.active > 0 or st.resetAt and now < st.resetAt) and (e.sample or Rule(group) == "known") then
             out[#out + 1] = st
             st.group = group
         end
     end
-    table.sort(out, function(a, b) return (a.resetAt or 1e9) > (b.resetAt or 1e9) end)
+    if #out > 1 then table.sort(out, Newest) end
     return out
 end
 S.RESET = RESET
 
 -- His spell cast (Tracking.lua): a big cooldown starts. e.cds, newest first;
 -- kept in order by hand (table.remove stops shrinking a table on Lua 5.0, Alerts.lua).
-local function Keep(cds, drop)
+-- Drop takes out the spell cast again, or with `now` every cooldown over by then.
+local function Drop(cds, spell, now)
     local n = 0
     for i = 1, #cds do
         local c = cds[i]
         cds[i] = nil
-        if not drop(c) then n = n + 1; cds[n] = c end
+        if c.spell ~= spell and not (now and c.at + c.secs <= now) then n = n + 1; cds[n] = c end
     end
 end
 local function Expire(e)
     e.cdWake = nil
     local now, soonest = GetTime(), nil
-    Keep(e.cds, function(c) return c.at + c.secs <= now end)
+    Drop(e.cds, nil, now)
     for _, c in ipairs(e.cds) do
         if not soonest or c.at + c.secs < soonest then soonest = c.at + c.secs end
     end
-    if soonest then e.cdWake = C_Timer.NewTimer(soonest - now, function() Expire(e) end) end
+    if soonest then
+        e.cdExpire = e.cdExpire or function() Expire(e) end
+        e.cdWake = C_Timer.NewTimer(soonest - now, e.cdExpire)
+    end
     Draw(e)
 end
 function S.Cast(e, spell)
     local secs = CooldownOf(spell)
     if secs == 0 then return end
     e.cds = e.cds or {}
-    Keep(e.cds, function(c) return c.spell == spell end)
+    Drop(e.cds, spell)
     for i = #e.cds, 1, -1 do e.cds[i + 1] = e.cds[i] end
     e.cds[1] = { spell = spell, at = GetTime(), secs = secs }
     if e.cdWake then e.cdWake:Cancel() end

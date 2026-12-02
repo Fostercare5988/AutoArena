@@ -253,6 +253,14 @@ end
 function F.Power(e)
     if e.row and e.row.entry == e then Power(e.row, e) end
 end
+-- Gold around your target, blue around your focus.
+local function Edge(r, e)
+    local edge = e.guid and (e.guid == T.target and GOLD or e.guid == T.focus and BLUE)
+    if edge then r.edge:SetTexture(edge[1], edge[2], edge[3]); r.edge:Show() else r.edge:Hide() end
+end
+function F.Edge(e)
+    if e.row and e.row.entry == e then Edge(e.row, e) end
+end
 -- A health change alone (Tracking.lua): the bar, and the percent where the row
 -- shows it; out of view the percent goes with its clock, so the whole row.
 function F.Health(e)
@@ -340,8 +348,7 @@ function F.DrawRow(e)
     r.yards:SetText(db.yards and not e.dead and (e.visible and A.YardText(e.yards, e.blocked)
         or not e.visible and e.lastYards and F.LastText(e.lastYards)) or "")
     if e.mark then SetRaidTargetIconTexture(r.mark, e.mark); r.mark:Show() else r.mark:Hide() end
-    local edge = e.guid and (e.guid == T.target and GOLD or e.guid == T.focus and BLUE)
-    if edge then r.edge:SetTexture(edge[1], edge[2], edge[3]); r.edge:Show() else r.edge:Hide() end
+    Edge(r, e)
     if r.blank then r.blank = nil; r.trinket:Show() end
     -- The trinket of his side, which his race tells (teams of both factions
     -- meet in battlegrounds, servers/octowow.md); the other faction until known.
@@ -356,7 +363,7 @@ function F.DrawRow(e)
     local racial = e.racial or (e.race and T.RACE[e.race])
     if racial and db.racials[T.RACIAL_KEY[racial]] == false then racial = nil end
     r.racial:SetShown(racial and true or false)
-    if racial then r.racial.tex:SetTexture(SpellIcon(racial)) end
+    if racial and r.racialSpell ~= racial then r.racialSpell = racial; r.racial.tex:SetTexture(SpellIcon(racial)) end
     -- A racial switched off has no sweep either.
     local racialAt = racial and e.racialAt or nil
     if r.racialAt ~= racialAt then
@@ -445,7 +452,8 @@ end
 local function Total()
     return math.max(#roster, not R.preview and R.Size() or 0)
 end
--- "Enemies 4/5", and how many of them target you.
+-- "Enemies 4/5", and how many of them target you; written when a number changes.
+local shownTotal, shownDead, shownOnMe
 function F.Title()
     local dead, onMe, me = 0, 0, UnitGUID("player")
     for _, e in ipairs(roster) do
@@ -453,6 +461,8 @@ function F.Title()
         elseif e.aim == me or e.sample and e.sampleAim then onMe = onMe + 1 end
     end
     local total = Total()
+    if total == shownTotal and dead == shownDead and onMe == shownOnMe then return end
+    shownTotal, shownDead, shownOnMe = total, dead, onMe
     main.title:SetText("Enemies " .. total - dead .. "/" .. total .. (onMe > 0 and "  |cffff3030" .. onMe .. " on you|r" or ""))
 end
 

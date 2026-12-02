@@ -302,8 +302,9 @@ local function Search()
 end
 
 local combat = CreateFrame("Frame")
--- AURA_CAST_ON_OTHER names the caster of every aura (a registered event is enabled,
--- NamPower 4.5+); SPELL_GO_OTHER is gated by this CVar (default 0).
+-- AURA_CAST_ON_OTHER names the caster of every aura. A registered NamPower event
+-- is enabled, SPELL_GO_OTHER too (NamPower README: its CVar is a deprecated
+-- toggle since 4.5.0).
 local COMBAT = { "SPELL_GO_OTHER", "BUFF_ADDED_OTHER", "DEBUFF_ADDED_OTHER", "SPELL_DAMAGE_EVENT_OTHER",
     "CHAT_MSG_ADDON", "AURA_CAST_ON_OTHER" }
 combat:SetScript("OnEvent", function(_, event, a1, a2, a3, a4, _, _, a7)
@@ -442,7 +443,6 @@ A.OnZone(function(fresh)
     end
     if on then
         units:RegisterUnitEvent("UNIT_TARGET", unpack(GROUP))
-        if GetCVar("NP_EnableSpellGoEvents") ~= "1" then SetCVar("NP_EnableSpellGoEvents", "1") end
         if not over then
             R.AskScores()
             RequestArenaScoreInfo()

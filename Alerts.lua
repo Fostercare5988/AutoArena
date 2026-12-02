@@ -141,13 +141,14 @@ list:Hide()
 local watch = CreateFrame("Frame")
 local rows, guids, rowOf = {}, {}, {}
 local PET_EVENTS = { "UNIT_HEALTH", "UNIT_VISIBILITY_CHANGED", "UNIT_NAME_UPDATE" }
--- One pet's health and view: a pet's health event, many a second in a fight,
--- makes no text. The names are written when the list or a name changes.
+-- One pet's health: its health event, many a second in a fight, writes the bar
+-- only. Its view comes with its own event; the names are written when the list
+-- or a name changes.
 local function Fill(r, p)
     local max = UnitHealthMax(p.guid)
     r.health:SetValue(max and max > 0 and UnitHealth(p.guid) / max or 1)
-    r:SetAlpha(UnitIsVisible(p.guid) and 1 or 0.45)
 end
+local function Seen(r, visible) r:SetAlpha(visible and 1 or 0.45) end
 local function Name(r, p)
     r.text:SetText((UnitName(p.guid) or p.name) .. "  |cffaaaaaa" .. A.StripRealm(UnitName(p.owner) or "?") .. "|r")
 end
@@ -177,6 +178,7 @@ local function Draw()
         if p then
             r.pet, rowOf[p.guid] = p, r
             Fill(r, p)
+            Seen(r, UnitIsVisible(p.guid))
             Name(r, p)
             if r.bound ~= p.guid then r.bound = p.guid; A.Bind(r, p.guid) end
             r:Show()
@@ -192,11 +194,13 @@ local function Draw()
         if #guids > 0 then watch:RegisterGUIDEvent(ev, unpack(guids)) else watch:UnregisterGUIDEvent(ev) end
     end
 end
-watch:SetScript("OnEvent", function(_, event, guid)
+watch:SetScript("OnEvent", function(_, event, guid, visible)
     local r = rowOf[guid]
     if not r then return end
     Fill(r, r.pet)
-    if event ~= "UNIT_HEALTH" then Name(r, r.pet) end
+    if event == "UNIT_HEALTH" then return end
+    if event == "UNIT_VISIBILITY_CHANGED" then Seen(r, visible) end
+    Name(r, r.pet)
 end)
 -- An owner the client does not have as a unit yet (his totem or pet is in view,
 -- he is not): his row comes from the name cache now (R.Owner), and the sweep
