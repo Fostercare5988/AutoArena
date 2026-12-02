@@ -440,9 +440,10 @@ local function Blank(r)
     r.racial.cd:Clear()
 end
 
--- In an arena the other team is as large as yours, found or not.
+-- In an arena the other team is as large as yours, found or not, until the
+-- scoreboard names it (R.Size).
 local function Total()
-    return math.max(#roster, not R.preview and A.TeamSize() or 0)
+    return math.max(#roster, not R.preview and R.Size() or 0)
 end
 -- "Enemies 4/5", and how many of them target you.
 function F.Title()

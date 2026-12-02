@@ -57,6 +57,19 @@ end
 -- and the loading screen out still reads the arena (below): nobody new is taken in.
 local over
 
+-- How many the other team is: as many as yours (A.TeamSize) until the scoreboard
+-- names them, which it does for both teams the moment the gates open
+-- (servers/octowow.md, 2026-11-28). A team that came in short leaves no slot to
+-- search for (a sweep kept moving your target every 3 s all match).
+local size
+function R.Size() return size or A.TeamSize() end
+local function Counted(n)
+    if n == 0 or n == size then return end
+    size = n
+    A.Log("team", n)
+    A.Frames.Dirty()
+end
+
 -- A unit seen through a token or GUID: every player not of your group is an
 -- enemy in an arena, attackable or not (behind the gates the other team is not
 -- hostile yet, 2026-11-24). Totems and pets lead to their owner.
@@ -119,18 +132,21 @@ local function ReadScores()
     local me = Key(UnitName("player"))
     A.Log("scores", GetNumBattlefieldScores() .. " rows" .. (over and ", match over" or ""))
     if over then return end
+    local n = 0
     for i = 1, GetNumBattlefieldScores() do
         local name, _, _, _, _, _, _, race, class = GetBattlefieldScore(i)
         if name and name ~= "" then
             -- The class is an English name (KP-39; WorldStateFrame.lua:477).
             classes[Key(name)] = class and string.upper(class) or nil
             if Key(name) ~= me and not A.InGroup(name) then
+                n = n + 1
                 local e = byName[Key(name)] or Add(name)
                 e.class, e.race = classes[Key(name)] or e.class, e.race or race
                 Find(e, "scores")
             end
         end
     end
+    Counted(n)
     A.Frames.Dirty()
 end
 -- The server's own list: "S2C_SCOREBOARD;winner;count;name|team|x:name|team|x"
@@ -148,10 +164,15 @@ local function Scoreboard(msg)
         if name and Key(name) == me then mine = team end
     end
     if not mine then return end
+    local n = 0
     for item in string.gmatch(list, "[^:]+") do
         local name, team = string.match(item, "^([^|]+)|([^|]*)")
-        if name and team ~= mine and not A.InGroup(name) and not byName[Key(name)] then Find(Add(name), "server") end
+        if name and team ~= mine then
+            n = n + 1
+            if not A.InGroup(name) and not byName[Key(name)] then Find(Add(name), "server") end
+        end
     end
+    Counted(n)
 end
 
 -- 2. Which unit ------------------------------------------------------------------
@@ -191,7 +212,7 @@ function R.Missing()
     for _, e in ipairs(roster) do
         if not e.guid then n = n + 1 end
     end
-    return n + math.max(0, A.TeamSize() - #roster)
+    return n + math.max(0, R.Size() - #roster)
 end
 local function Resolve()
     for _, e in ipairs(roster) do Find(e) end
@@ -230,7 +251,7 @@ local function Sweep()
         return
     end
     ticks = ticks + 1
-    if ticks % 5 == 1 and #roster < A.TeamSize() then
+    if ticks % 5 == 1 and #roster < R.Size() then
         RequestArenaScoreInfo()
         R.AskScores()
     end
@@ -388,6 +409,7 @@ end
 local function Reset()
     for i = #roster, 1, -1 do A.Alerts.Undetect(roster[i]); A.Spells.Reset(roster[i]); roster[i] = nil end
     for _, t in ipairs({ byName, byGUID, classes, known }) do table.wipe(t) end
+    size = nil
     A.Tracking.Reset()
     A.Pets.Reset()
 end
