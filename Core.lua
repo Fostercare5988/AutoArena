@@ -11,7 +11,7 @@ local db = AutoArenaDB
 A.db = db
 
 A.DEFAULTS = { show = true, hideRealm = false, yards = true, width = 200, height = 32, text = 21,
-    callouts = false, sounds = true, sapClick = false,
+    sounds = true, sapClick = false,
     minimap = true, minimapAngle = 270 } -- 1.1.0: the minimap button and the angle it was dragged to
 -- dr: what the play taught about each diminishing-returns group (Spells.lua);
 -- lastFoes: the last team you met (Roster.lua).

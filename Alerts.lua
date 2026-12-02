@@ -1,6 +1,5 @@
--- AutoArena alerts: the stealth card, the ambush card, the drinking alert, the
--- callouts to your team, and the enemy pets (with the owners their totems and
--- pets lead to).
+-- AutoArena alerts: the stealth card, the ambush card, the drinking alert, and
+-- the enemy pets (with the owners their totems and pets lead to).
 local _, A = ...
 local db = A.db
 local R = A.Roster
@@ -114,20 +113,6 @@ function AL.Aura(e, aura)
     e.drankAt = GetTime()
     UIErrorsFrame:AddMessage(A.StripRealm(e.name) .. " is drinking", 0.4, 0.75, 1)
     if db.sounds then PlaySound("RaidWarning") end
-end
--- Callouts: 25% once until back over 50%, death once.
-function AL.Health(e)
-    if not db.callouts then return end
-    local channel = GetNumRaidMembers() > 0 and "RAID" or GetNumPartyMembers() > 0 and "PARTY"
-    if not channel then return end
-    if e.dead then
-        if not e.saidDead then e.saidDead = true; SendChatMessage(A.StripRealm(e.name) .. " is dead", channel) end
-    elseif e.hp <= 0.25 and not e.saidLow then
-        e.saidLow = true
-        SendChatMessage(A.StripRealm(e.name) .. " is at 25%", channel)
-    elseif e.hp > 0.5 then
-        e.saidLow = nil
-    end
 end
 A.OnZone(function(fresh) if fresh then table.wipe(warnedAt) end end)
 

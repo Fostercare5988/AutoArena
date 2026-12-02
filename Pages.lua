@@ -45,7 +45,7 @@ SettingsRegistrar:AddRegistrant(function()
     local minimap = Setting("minimap", "Minimap button")
     minimap:SetValueChangedCallback(function() A.MinimapButton() end)
     Settings.CreateCheckbox(category, minimap,
-        "A button on the minimap: click it for the enemy frame, Preview, sounds and callouts; right-click it for this page.")
+        "A button on the minimap: click it for the enemy frame, Preview and sounds; right-click it for this page.")
 
     Section("Enemy frame")
     local show = Switch("show", "Show", "Show the other team's frame in an arena.")
@@ -65,7 +65,6 @@ SettingsRegistrar:AddRegistrant(function()
 
     Section("Alerts")
     Switch("sounds", "Warning sounds", "The raid-warning sound with the stealth and ambush cards, and when an enemy drinks.")
-    Switch("callouts", "Callouts to your team", "Says in your group's chat when an enemy falls to 25% and when one dies.")
     -- Rogues only: no other class can Sap (the player, 2026-11-27).
     Switch("sapClick", "Sap on click", "A left click on the stealth card casts Sap on him; your target stays."
         .. " Off: the click targets him."):AddShownPredicate(function() return select(2, UnitClass("player")) == "ROGUE" end)

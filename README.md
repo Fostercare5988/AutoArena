@@ -44,7 +44,7 @@ for OctoWoW (WoW 1.12.1). It was the arena part of AutoBG and has its own addon 
   A hidden enemy's spell on one of you (a Sap, an opener) raises its own card.
 - **Out of view:** an enemy you cannot see keeps his last health and how long ago.
 - **Enemy pets** in a list of their own; an alert when an enemy drinks (once he
-  can be attacked); optional callouts to your team at 25% and at death.
+  can be attacked).
 - **A match log** (`AutoArenaDB.arenaLog` in the saved file) records what each
   source answered and when, for the last 8 matches.
 
@@ -63,7 +63,7 @@ Unzip the release into `Interface\AddOns` so that
 `/aa` opens the settings (also under AddOn Options); *Preview* shows the frame to drag. In an arena,
 drag the enemy frame itself (out of combat).
 
-The crossed swords on the minimap: **click** to switch the enemy frame, the preview, the warning sounds and the callouts; **right-click** for the settings; **drag** to move it. The settings can hide it.
+The crossed swords on the minimap: **click** to switch the enemy frame, the preview and the warning sounds; **right-click** for the settings; **drag** to move it. The settings can hide it.
 
 Key Bindings > AutoArena: a key to target or focus enemy 1 to 5.
 

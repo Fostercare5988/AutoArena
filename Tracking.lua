@@ -160,7 +160,6 @@ local function Health(e, quick)
     elseif not dead and e.dead then
         e.dead = nil
     end
-    A.Alerts.Health(e)
     if quick and same then A.Frames.Health(e) else Draw(e) end
     if dead ~= e.wasDead then e.wasDead = dead; A.Frames.Title() end
 end

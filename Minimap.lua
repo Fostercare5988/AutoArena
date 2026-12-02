@@ -1,5 +1,5 @@
 -- AutoArena: the minimap button (1.1.0). Click: a menu (the enemy frame, Preview
--- frames, the sounds and callouts); right-click: the page; drag: round the
+-- frames, the sounds); right-click: the page; drag: round the
 -- minimap, the angle saved. AutoLazy's tray takes it in like any other minimap button.
 local _, A = ...
 local db = A.db
@@ -31,7 +31,6 @@ local function Menu(_, root)
     root:CreateCheckbox("Show enemy frame", Is, Flip, "show")
     root:CreateCheckbox("Preview frames", Previewing, function() A.Preview(not A.previewing) end)
     root:CreateCheckbox("Warning sounds", Is, Flip, "sounds")
-    root:CreateCheckbox("Callouts to your team", Is, Flip, "callouts")
     root:CreateDivider()
     root:CreateButton("Settings", A.OpenPage)
 end
