@@ -177,8 +177,9 @@ local function Creature(guid)
     A.Pets.Sight(guid)
 end
 -- The nameplates already up (### C_NamePlate.GetNamePlateGUIDs), whoever draws them.
+local plates = {} -- filled at each sweep tick
 local function Plates()
-    for _, guid in ipairs(C_NamePlate.GetNamePlateGUIDs()) do
+    for _, guid in ipairs(C_NamePlate.GetNamePlateGUIDs(plates)) do
         Named(guid, "plate")
         Creature(guid)
     end

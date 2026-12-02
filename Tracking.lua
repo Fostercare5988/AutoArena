@@ -205,23 +205,23 @@ local function Trinket(e)
     Draw(e)
 end
 -- Coming into view: the auras read once, the stealth and what holds him.
-local slots = {}
+local slots, buf = {}, {} -- buf: one aura table, filled at each read
 local function AllAuras(e)
-    local found
+    local found, instance
     A.Spells.Clear(e)
     for _, filter in ipairs({ "HELPFUL", "HARMFUL" }) do
         C_UnitAuras.GetAuraSlots(e.guid, filter, nil, nil, slots)
         for i = 1, slots.n or #slots do
-            local a = C_UnitAuras.GetAuraDataBySlot(e.guid, slots[i])
+            local a = C_UnitAuras.GetAuraDataBySlot(e.guid, slots[i], buf)
             if a then
-                if Hides(a.spellId) then found = a end
+                if Hides(a.spellId) then found, instance = a.spellId, a.auraInstanceID end
                 A.Spells.Aura(e, a, true)
             end
         end
     end
     if found then
-        local label = Hides(found.spellId)
-        Stealth(e, label, found.auraInstanceID, Timed(found.spellId, label), found.spellId)
+        local label = Hides(found)
+        Stealth(e, label, instance, Timed(found, label), found)
     elseif e.stealth then
         -- In view with no hiding aura listed: the log tells whether the game lists
         -- a seen stealther's aura at all.
@@ -229,7 +229,6 @@ local function AllAuras(e)
         Unstealth(e)
     end
 end
-local buf = {}
 local function Auras(e, info)
     if info.isFullUpdate then return AllAuras(e) end
     local added, removed = info.addedAuraInstanceIDs, info.removedAuraInstanceIDs
