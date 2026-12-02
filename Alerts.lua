@@ -11,10 +11,12 @@ A.Alerts, A.Pets = AL, P
 -- (the player, 2026-11-27: "often I play with no sound or my attention is
 -- elsewhere... make the popup go away if we cant see the enemy, and make it
 -- appear WHENEVER we see them"). Seeing is the game showing him to you: any
--- distance, any wall; AutoBG's card follows the same rule. With several, the
--- newest seen is on the card and the next takes his place when he goes. The
--- ambush card shows for 4.5 s over it, with a 3 s gap per enemy so a Sap is never
--- held back, then the stealth card comes back if you still see one.
+-- distance, any wall. With several, the newest seen is on the card and the next
+-- takes his place when he goes. The ambush card shows for 4.5 s over it, with a
+-- 3 s gap per enemy so a Sap is never held back, then the stealth card comes back
+-- if you still see one. A hider newly seen takes the card at once, over an ambush
+-- card too (the player, 2026-12-02: "if the user sees an enemy in stealth ... they
+-- get the card immediately and can click it to target").
 local card = A.Card("AutoArena_AlertCard", -180)
 local warnedAt = {}
 local function Quiet(key)
@@ -69,8 +71,7 @@ function AL.Detect(e)
     if on then
         A.Log("card", e.name .. " " .. e.stealth)
         seen[#seen + 1] = e
-        -- An ambush card on screen keeps its 4.5 s; this one follows it (card.after).
-        if not card.timer then Hold(e) end
+        Hold(e)
         if db.sounds then PlaySound("RaidWarning") end
     else
         -- Shifted by hand: table.remove stops shrinking a table grown by
